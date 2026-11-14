@@ -1,0 +1,335 @@
+@use 'variables' as *;
+@use 'mixins' as *;
+
+.app-container {
+  display: flex;
+  min-height: 100vh;
+  background-color: $bg-app;
+  color: $text-primary;
+}
+
+// Sidebar
+.app-sidebar {
+  width: $sidebar-width;
+  height: 100vh;
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  background-color: $bg-card;
+  border-right: 1px solid $border-color;
+  z-index: 40;
+  flex-shrink: 0;
+  transition: width 0.2s ease, transform 0.2s ease;
+
+  .sidebar-header {
+    height: $topbar-height;
+    padding: 0 1.25rem;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid $border-light;
+
+    .brand-logo {
+      display: flex;
+      align-items: center;
+      gap: 0.625rem;
+      text-decoration: none;
+      color: $text-primary;
+
+      .brand-icon {
+        width: 32px;
+        height: 32px;
+        background: linear-gradient(135deg, $primary 0%, #6366F1 100%);
+        border-radius: $radius-sm;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: white;
+        box-shadow: 0 2px 4px rgba(79, 70, 229, 0.25);
+      }
+
+      .brand-text {
+        font-family: $font-heading;
+        font-weight: 700;
+        font-size: 1.05rem;
+        letter-spacing: -0.02em;
+        color: $text-primary;
+
+        span {
+          color: $primary;
+        }
+      }
+    }
+
+    .badge-tag {
+      font-size: 0.68rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      padding: 2px 6px;
+      border-radius: $radius-sm;
+      background: $primary-light;
+      color: $primary-dark;
+    }
+  }
+
+  .sidebar-nav {
+    flex: 1;
+    padding: 1rem 0.75rem;
+    overflow-y: auto;
+    @include scrollbar-subtle;
+
+    .nav-label {
+      font-size: 0.72rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: $text-muted;
+      padding: 0.5rem 0.625rem;
+      margin-top: 0.5rem;
+      margin-bottom: 0.25rem;
+    }
+
+    .nav-link {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      padding: 0.55rem 0.75rem;
+      border-radius: $radius-sm;
+      font-size: 0.875rem;
+      font-weight: 500;
+      color: $text-secondary;
+      text-decoration: none;
+      transition: all 0.15s ease;
+      margin-bottom: 2px;
+
+      svg {
+        width: 18px;
+        height: 18px;
+        color: $text-muted;
+        transition: color 0.15s ease;
+        flex-shrink: 0;
+      }
+
+      &:hover {
+        background-color: $bg-subtle;
+        color: $text-primary;
+
+        svg {
+          color: $text-primary;
+        }
+      }
+
+      &.active {
+        background-color: $primary-light;
+        color: $primary-dark;
+        font-weight: 600;
+
+        svg {
+          color: $primary;
+        }
+      }
+
+      .nav-count {
+        margin-left: auto;
+        font-size: 0.75rem;
+        background: $bg-muted;
+        color: $text-secondary;
+        padding: 2px 6px;
+        border-radius: $radius-full;
+        font-weight: 600;
+      }
+    }
+  }
+
+  .sidebar-footer {
+    padding: 1rem 0.875rem;
+    border-top: 1px solid $border-light;
+    background-color: $bg-card;
+
+    .user-profile-badge {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      padding: 0.5rem;
+      border-radius: $radius-sm;
+      text-decoration: none;
+      color: inherit;
+      transition: background 0.15s ease;
+
+      &:hover {
+        background: $bg-subtle;
+      }
+
+      .user-avatar {
+        width: 34px;
+        height: 34px;
+        border-radius: $radius-full;
+        background: $primary-light;
+        color: $primary;
+        font-weight: 600;
+        font-size: 0.85rem;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        border: 1px solid rgba(79, 70, 229, 0.2);
+      }
+
+      .user-info {
+        flex: 1;
+        min-width: 0;
+
+        .user-name {
+          font-size: 0.825rem;
+          font-weight: 600;
+          color: $text-primary;
+          @include text-ellipsis;
+        }
+
+        .user-email {
+          font-size: 0.725rem;
+          color: $text-muted;
+          @include text-ellipsis;
+        }
+      }
+    }
+  }
+}
+
+// Main Content
+.app-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+// Topbar
+.app-topbar {
+  height: $topbar-height;
+  padding: 0 2rem;
+  background-color: $bg-card;
+  border-bottom: 1px solid $border-color;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: sticky;
+  top: 0;
+  z-index: 30;
+
+  .topbar-left {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+
+    .page-title {
+      font-family: $font-heading;
+      font-size: 1.15rem;
+      font-weight: 700;
+      color: $text-primary;
+      margin: 0;
+      letter-spacing: -0.015em;
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 8px;
+      font-size: 0.72rem;
+      font-weight: 600;
+      border-radius: $radius-full;
+      background: $bg-subtle;
+      color: $text-muted;
+
+      .dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: $success;
+      }
+    }
+  }
+
+  .topbar-right {
+    display: flex;
+    align-items: center;
+    gap: 0.875rem;
+
+    .topbar-search-trigger {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      padding: 0.45rem 0.875rem;
+      background: $bg-subtle;
+      border: 1px solid $border-color;
+      border-radius: $radius-sm;
+      font-size: 0.8125rem;
+      color: $text-muted;
+      cursor: pointer;
+      transition: all 0.15s ease;
+
+      &:hover {
+        background: $bg-card;
+        border-color: $border-focus;
+        color: $text-secondary;
+      }
+
+      kbd {
+        font-size: 0.6875rem;
+        background: $bg-card;
+        border: 1px solid $border-color;
+        border-radius: 4px;
+        padding: 1px 4px;
+        color: $text-light;
+      }
+    }
+
+    .icon-button {
+      width: 36px;
+      height: 36px;
+      border-radius: $radius-sm;
+      border: 1px solid $border-color;
+      background: $bg-card;
+      color: $text-secondary;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      position: relative;
+      transition: all 0.15s ease;
+
+      &:hover {
+        background: $bg-subtle;
+        color: $text-primary;
+      }
+
+      .notification-dot {
+        position: absolute;
+        top: 6px;
+        right: 6px;
+        width: 7px;
+        height: 7px;
+        background: $primary;
+        border-radius: 50%;
+        border: 2px solid white;
+      }
+    }
+  }
+}
+
+// Page View Container
+.page-content {
+  flex: 1;
+  padding: 2rem;
+  max-width: 1440px;
+  width: 100%;
+  margin: 0 auto;
+
+  &.full-width {
+    max-width: none;
+    padding: 0;
+  }
+}
+

@@ -1,0 +1,13 @@
+{
+  "name": "writeflow-ai-workspace",
+  "version": "1.0.0",
+  "private": true,
+  "description": "WriteFlow AI — AI Blog Generator & One-Click Humanization SaaS",
+  "scripts": {
+    "dev:frontend": "npm --prefix frontend run dev",
+    "dev:backend": "npm --prefix backend run dev",
+    "start:backend": "npm --prefix backend start",
+    "build:frontend": "npm --prefix frontend run build"
+  }
+}
+

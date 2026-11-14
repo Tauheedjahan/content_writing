@@ -1,0 +1,115 @@
+@use 'variables' as *;
+@use 'mixins' as *;
+@use 'layout';
+@use 'components';
+@use 'editor';
+
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  font-family: $font-family;
+  color: $text-primary;
+  background-color: $bg-app;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+a {
+  color: $primary;
+  text-decoration: none;
+  &:hover {
+    text-decoration: underline;
+  }
+}
+
+// Utility Grid & Flex
+.flex { display: flex; }
+.flex-col { display: flex; flex-direction: column; }
+.items-center { align-items: center; }
+.justify-between { justify-content: space-between; }
+.gap-1 { gap: 0.25rem; }
+.gap-2 { gap: 0.5rem; }
+.gap-3 { gap: 0.75rem; }
+.gap-4 { gap: 1rem; }
+.gap-6 { gap: 1.5rem; }
+.w-full { width: 100%; }
+
+.text-muted { color: $text-muted; }
+.text-sm { font-size: 0.8125rem; }
+.text-xs { font-size: 0.75rem; }
+.font-semibold { font-weight: 600; }
+.font-bold { font-weight: 700; }
+
+// Toast Alert
+.toast-container {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  z-index: 999;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.toast {
+  background: #0F172A;
+  color: #FFFFFF;
+  padding: 0.75rem 1.25rem;
+  border-radius: $radius-sm;
+  font-size: 0.825rem;
+  box-shadow: $shadow-lg;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  animation: slideInUp 0.15s ease-out;
+
+  &.toast-success {
+    border-left: 4px solid $success;
+  }
+  &.toast-error {
+    border-left: 4px solid $danger;
+  }
+}
+
+@keyframes slideInUp {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+// Responsive Tweaks
+@media (max-width: 1024px) {
+  .editor-workspace {
+    .editor-sidebar-left {
+      display: none;
+    }
+  }
+}
+
+@media (max-width: 768px) {
+  .app-sidebar {
+    position: fixed;
+    transform: translateX(-100%);
+    &.mobile-open {
+      transform: translateX(0);
+    }
+  }
+
+  .editor-workspace {
+    .editor-sidebar-right {
+      display: none;
+    }
+    .editor-center-pane {
+      .editor-scroll-canvas {
+        padding: 1rem;
+        .editor-document-sheet {
+          padding: 1.5rem;
+        }
+      }
+    }
+  }
+}
+
