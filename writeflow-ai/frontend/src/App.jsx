@@ -6,9 +6,7 @@ import AppLayout from './layouts/AppLayout';
 
 import CreateBlog from './pages/CreateBlog';
 import BlogEditor from './pages/BlogEditor';
-import HumanizationStudio from './pages/HumanizationStudio';
-import FinalHumanizedBlog from './pages/FinalHumanizedBlog';
-import ContentAnalysis from './pages/ContentAnalysis';
+import Templates from './pages/Templates';
 import Settings from './pages/Settings';
 
 function App() {
@@ -21,9 +19,7 @@ function App() {
               <Route index element={<CreateBlog />} />
               <Route path="editor" element={<BlogEditor />} />
               <Route path="editor/:id" element={<BlogEditor />} />
-              <Route path="humanize" element={<HumanizationStudio />} />
-              <Route path="comparison" element={<FinalHumanizedBlog />} />
-              <Route path="analysis" element={<ContentAnalysis />} />
+              <Route path="templates" element={<Templates />} />
               <Route path="settings" element={<Settings />} />
               <Route path="*" element={<Navigate to="/" replace />} />
             </Route>

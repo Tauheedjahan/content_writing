@@ -1,8 +1,8 @@
 {
-  "name": "writeflow-ai-root",
+  "name": "writora-root",
   "version": "1.0.0",
   "private": true,
-  "description": "WriteFlow AI — AI Blog Generator & One-Click Humanization SaaS",
+  "description": "Writora — Modern AI-Powered Blog Writing Platform",
   "scripts": {
     "dev:frontend": "npm --prefix writeflow-ai/frontend run dev",
     "dev:backend": "npm --prefix writeflow-ai/backend run dev",

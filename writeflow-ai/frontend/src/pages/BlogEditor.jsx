@@ -1,615 +1,410 @@
-import React, { useState, useMemo, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { useEditor, EditorContent } from '@tiptap/react';
-import StarterKit from '@tiptap/starter-kit';
-import Placeholder from '@tiptap/extension-placeholder';
-import Highlight from '@tiptap/extension-highlight';
-import CharacterCount from '@tiptap/extension-character-count';
-import Link from '@tiptap/extension-link';
-import Table from '@tiptap/extension-table';
-import TableRow from '@tiptap/extension-table-row';
-import TableCell from '@tiptap/extension-table-cell';
-import TableHeader from '@tiptap/extension-table-header';
+import React, { useState, useEffect } from 'react';
+import { useParams, useNavigate, Link } from 'react-router-dom';
 import {
-  Save,
+  ArrowLeft,
   Copy,
-  Sparkles,
-  BarChart3,
   Download,
-  Bold,
-  Italic,
-  Heading1,
-  Heading2,
-  Heading3,
-  List,
-  ListOrdered,
-  Quote,
-  Code,
-  Undo,
-  Redo,
-  CheckCircle2,
-  Clock
+  Edit3,
+  Check,
+  Save,
+  FileText,
+  Clock,
+  Sparkles,
+  Search,
+  Globe,
+  Share2,
+  Trash2,
+  Eye,
+  CheckCircle2
 } from 'lucide-react';
 import { useBlog } from '../context/BlogContext';
-import { markdownToHtml, htmlToMarkdown } from '../utils/markdownUtils';
+import { markdownToHtml } from '../utils/markdownUtils';
 
 const BlogEditor = () => {
+  const { id } = useParams();
   const navigate = useNavigate();
-  const { currentBlog, setCurrentBlog, showToast } = useBlog();
+  const { blogs, currentBlog, setCurrentBlog, updateBlog, deleteBlog, showToast } = useBlog();
 
-  const [activeTabRight, setActiveTabRight] = useState('seo');
-  const [exportMenuOpen, setExportMenuOpen] = useState(false);
+  // Find active blog by id from URL or fallback to currentBlog or first blog
+  const activeBlog = (id ? blogs.find((b) => b.id === id) : currentBlog) || blogs[0] || null;
 
-  // Active blog fallback
-  const activeBlog = currentBlog || {
-    id: 'phpmyadmin-active-draft',
-    title: 'phpMyAdmin Guide: How to Manage MySQL Databases in cPanel',
-    slug: 'phpmyadmin-guide-how-to-manage-mysql-databases-in-cpanel',
-    primary_keyword: 'phpMyAdmin',
-    secondary_keywords: ['MySQL Databases', 'cPanel', 'SQL Queries'],
-    current_status: 'Generated',
-    meta_title: 'phpMyAdmin Guide: How to Manage MySQL Databases in cPanel',
-    meta_description: 'Complete technical guide to managing MySQL databases with phpMyAdmin in cPanel. Covers table creation, SQL queries, imports, and exports.',
-    current_content: `# phpMyAdmin Guide: How to Manage MySQL Databases in cPanel
+  // Local editing states
+  const [isEditing, setIsEditing] = useState(false);
+  const [editableTitle, setEditableTitle] = useState('');
+  const [editableContent, setEditableContent] = useState('');
+  const [copied, setCopied] = useState(false);
+  const [showSerpPreview, setShowSerpPreview] = useState(true);
 
-In web hosting environments running cPanel, **phpMyAdmin** serves as the primary graphical interface for managing MySQL and MariaDB databases. It eliminates the friction of working exclusively through a terminal shell, giving you point-and-click control over complex database operations.
-
-## What Is phpMyAdmin?
-
-**phpMyAdmin** is a free, open-source, web-based application designed to handle the administration of MySQL and MariaDB servers. Rather than connecting through SSH, phpMyAdmin provides an intuitive visual interface directly in your web browser.
-
-## What Can You Do with phpMyAdmin?
-
-- Create and delete databases.
-- Create, modify, and drop tables.
-- Insert, edit, and delete records.
-- Import and export SQL backup files.
-- Execute SQL queries directly.
-
-## phpMyAdmin vs. MySQL Command Line
-
-| Feature | phpMyAdmin | MySQL CLI |
-|---|---|---|
-| Interface | Graphical (GUI) | Command line (CLI) |
-| Ease of use | Beginner-friendly | Requires SQL command knowledge |
-| Database operations | Fully Supported | Fully Supported |
-
-## Conclusion
-
-Managing MySQL databases through phpMyAdmin simplifies everyday database administration while retaining powerful query capabilities.`
-  };
-
-  // Convert canonical Markdown to semantic HTML for TipTap
-  const initialHtml = useMemo(() => {
-    const raw = activeBlog.current_content || activeBlog.original_content || '';
-    return markdownToHtml(raw);
-  }, [activeBlog?.id]);
-
-  const editor = useEditor({
-    extensions: [
-      StarterKit.configure({
-        heading: { levels: [1, 2, 3] }
-      }),
-      Table.configure({ resizable: true }),
-      TableRow,
-      TableHeader,
-      TableCell,
-      Link.configure({ openOnClick: false }),
-      Highlight,
-      CharacterCount,
-      Placeholder.configure({
-        placeholder: 'Write your publication-ready article here...'
-      })
-    ],
-    content: initialHtml,
-    onUpdate: ({ editor }) => {
-      const html = editor.getHTML();
-      const md = htmlToMarkdown(html);
-      const words = editor.storage.characterCount.words();
-      if (currentBlog) {
-        setCurrentBlog((prev) => ({
-          ...prev,
-          current_content: md,
-          word_count: words
-        }));
-      }
-    }
-  }, [activeBlog?.id]);
-
-  // Sync content if activeBlog changes
+  // Sync state when activeBlog changes
   useEffect(() => {
-    if (editor && !editor.isDestroyed && activeBlog) {
-      const currentMd = htmlToMarkdown(editor.getHTML());
-      const targetMd = activeBlog.current_content || activeBlog.original_content || '';
-      if (!currentMd && targetMd) {
-        editor.commands.setContent(markdownToHtml(targetMd));
+    if (activeBlog) {
+      setEditableTitle(activeBlog.title || '');
+      setEditableContent(activeBlog.content_markdown || '');
+      if (currentBlog?.id !== activeBlog.id) {
+        setCurrentBlog(activeBlog);
       }
     }
-  }, [editor, activeBlog]);
+  }, [activeBlog, currentBlog, setCurrentBlog]);
 
-  // Outline extraction from editor content
-  const outlineItems = useMemo(() => {
-    if (!editor) return [];
-    const headings = [];
-    const json = editor.getJSON();
+  if (!activeBlog) {
+    return (
+      <div className="page-content" style={{ maxWidth: '900px' }}>
+        <div className="card empty-state">
+          <div className="empty-icon">
+            <FileText size={26} />
+          </div>
+          <h4>No blog selected</h4>
+          <p>Please select an existing blog from history or generate a new one.</p>
+          <Link to="/" className="btn btn-primary">
+            <span>Go to Blog Generator</span>
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
-    const walk = (node) => {
-      if (node.type === 'heading') {
-        const text = node.content?.map((c) => c.text).join('') || 'Untitled Heading';
-        headings.push({
-          level: node.attrs?.level || 2,
-          text
-        });
-      }
-      if (node.content) {
-        node.content.forEach(walk);
-      }
-    };
+  // Derive counts
+  const currentWordCount = (isEditing ? editableContent : activeBlog.content_markdown || '')
+    .split(/\s+/)
+    .filter(Boolean).length;
+  const readTimeMin = Math.ceil(currentWordCount / 200) || 1;
 
-    if (json.content) {
-      json.content.forEach(walk);
-    }
-    return headings;
-  }, [editor?.getText()]);
-
-  // Keyword Presence Metrics
-  const keywordMetrics = useMemo(() => {
-    if (!editor) return { primaryCount: 0, secondaries: [] };
-    const text = editor.getText().toLowerCase();
-    const primary = (activeBlog.primary_keyword || '').toLowerCase();
-
-    let primaryCount = 0;
-    if (primary) {
-      const matches = text.match(new RegExp(primary.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&'), 'gi'));
-      primaryCount = matches ? matches.length : 0;
-    }
-
-    const secondaries = (activeBlog.secondary_keywords || []).map((sec) => {
-      const matches = text.match(new RegExp(sec.replace(/[-/\\^$*+?.()|[\]{}]/g, '\\$&'), 'gi'));
-      return {
-        keyword: sec,
-        count: matches ? matches.length : 0
-      };
-    });
-
-    return { primaryCount, secondaries };
-  }, [editor?.getText(), activeBlog]);
-
-  const currentWords = editor?.storage.characterCount.words() || 0;
-  const currentChars = editor?.storage.characterCount.characters() || 0;
-  const readTimeMin = Math.ceil(currentWords / 200) || 1;
-
-  // Save to active in-memory session as pure Markdown
-  const handleSave = () => {
-    if (editor) {
-      const html = editor.getHTML();
-      const md = htmlToMarkdown(html);
-      setCurrentBlog((prev) => ({
-        ...(prev || activeBlog),
-        current_content: md,
-        word_count: currentWords
-      }));
-      showToast('Article saved with preserved markdown structure!');
-    }
+  // 1. Copy Blog Function
+  const handleCopyBlog = () => {
+    const textToCopy = isEditing ? editableContent : activeBlog.content_markdown;
+    navigator.clipboard.writeText(textToCopy);
+    setCopied(true);
+    showToast('Full formatted blog copied to clipboard!', 'success');
+    setTimeout(() => setCopied(false), 2200);
   };
 
-  // Copy Content as formatted Markdown
-  const handleCopy = () => {
-    if (!editor) return;
-    const md = htmlToMarkdown(editor.getHTML());
-    navigator.clipboard.writeText(md);
-    showToast('Markdown content copied with tables and headings intact!');
-  };
-
-  // Export File (Markdown or TXT)
-  const handleExport = (format) => {
-    if (!editor) return;
-    const md = htmlToMarkdown(editor.getHTML());
-    const textToExport = format === 'markdown' ? md : editor.getText();
-    const filename = `${activeBlog.slug || 'article'}.${format === 'markdown' ? 'md' : 'txt'}`;
-    const blob = new Blob([textToExport], { type: 'text/plain;charset=utf-8' });
+  // 2. Download as TXT Function
+  const handleDownloadTxt = () => {
+    const textContent = `${editableTitle || activeBlog.title}\n\nPrimary Keyword: ${activeBlog.primary_keyword}\nWord Count: ${currentWordCount}\n\n${editableContent || activeBlog.content_markdown}`;
+    const blob = new Blob([textContent], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = filename;
+    link.download = `${activeBlog.slug || 'writeflow-blog'}.txt`;
     link.click();
     URL.revokeObjectURL(url);
-    setExportMenuOpen(false);
-    showToast(`Exported article as ${filename}!`);
+    showToast('Blog downloaded as TXT file!', 'success');
+  };
+
+  // 3. Download as Markdown Function
+  const handleDownloadMd = () => {
+    const mdContent = editableContent || activeBlog.content_markdown;
+    const blob = new Blob([mdContent], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${activeBlog.slug || 'writeflow-blog'}.md`;
+    link.click();
+    URL.revokeObjectURL(url);
+    showToast('Blog downloaded as Markdown (.md) with tables intact!', 'success');
+  };
+
+  // 4. Save Edited Content
+  const handleSaveEdit = () => {
+    updateBlog(activeBlog.id, {
+      title: editableTitle,
+      content_markdown: editableContent,
+      word_count: currentWordCount,
+      current_status: 'Ready'
+    });
+    setIsEditing(false);
+  };
+
+  // 5. Delete Blog
+  const handleDeleteThisBlog = () => {
+    if (window.confirm(`Are you sure you want to delete "${activeBlog.title}"?`)) {
+      deleteBlog(activeBlog.id);
+      navigate('/');
+    }
   };
 
   return (
-    <div className="editor-workspace">
-      {/* LEFT COLUMN: Outline & Headings Hierarchy */}
-      <aside className="editor-sidebar-left">
-        <div className="sidebar-pane-header">
-          <h4>Article Outline</h4>
-          <span className="read-time-pill">
-            <Clock size={12} style={{ display: 'inline', marginRight: '3px' }} />
-            {readTimeMin} min read
+    <div className="page-content" style={{ maxWidth: '1060px' }}>
+      {/* Top Navigation & Action Bar */}
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          marginBottom: '1.5rem',
+          flexWrap: 'wrap',
+          gap: '1rem'
+        }}
+      >
+        {/* Back to Generator Button */}
+        <button
+          type="button"
+          onClick={() => navigate('/')}
+          className="btn btn-subtle btn-sm"
+          style={{ display: 'flex', alignItems: 'center', gap: '5px' }}
+        >
+          <ArrowLeft size={14} />
+          <span>Back to Generator</span>
+        </button>
+
+        {/* Action Buttons Group */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', flexWrap: 'wrap' }}>
+          {/* Copy Blog */}
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={handleCopyBlog}
+            title="Copy formatted blog content"
+          >
+            {copied ? <Check size={14} color="#2E7D32" /> : <Copy size={14} />}
+            <span>{copied ? 'Copied!' : 'Copy Blog'}</span>
+          </button>
+
+          {/* Download as TXT */}
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={handleDownloadTxt}
+            title="Download plain text file"
+          >
+            <Download size={14} />
+            <span>Download as TXT</span>
+          </button>
+
+          {/* Download as Markdown (.md) */}
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={handleDownloadMd}
+            title="Download formatted Markdown file"
+          >
+            <Download size={14} />
+            <span>Download MD</span>
+          </button>
+
+          {/* Edit Content Toggle */}
+          {isEditing ? (
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={handleSaveEdit}
+            >
+              <Save size={14} />
+              <span>Save Changes</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="btn btn-primary btn-sm"
+              onClick={() => setIsEditing(true)}
+            >
+              <Edit3 size={14} />
+              <span>Edit Content</span>
+            </button>
+          )}
+
+          {/* Delete Action */}
+          <button
+            type="button"
+            className="btn btn-subtle btn-sm"
+            style={{ color: '#C53030' }}
+            onClick={handleDeleteThisBlog}
+            title="Delete this blog"
+          >
+            <Trash2 size={14} />
+          </button>
+        </div>
+      </div>
+
+      {/* Metrics Banner */}
+      <div
+        className="card"
+        style={{
+          marginBottom: '1.75rem',
+          padding: '1rem 1.5rem',
+          background: '#FDFBF7',
+          border: '1px solid #E8DFD5'
+        }}
+      >
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+            gap: '1.25rem',
+            alignItems: 'center'
+          }}
+        >
+          <div>
+            <div style={{ fontSize: '0.725rem', fontWeight: 600, color: '#786B63', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+              Word Count
+            </div>
+            <div style={{ fontSize: '1.35rem', fontWeight: 700, color: '#231B17', fontFamily: 'JetBrains Mono, monospace' }}>
+              {currentWordCount.toLocaleString()} words
+            </div>
+          </div>
+
+          <div>
+            <div style={{ fontSize: '0.725rem', fontWeight: 600, color: '#786B63', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+              Estimated Read Time
+            </div>
+            <div style={{ fontSize: '1.15rem', fontWeight: 700, color: '#8A4B29', display: 'flex', alignItems: 'center', gap: '5px' }}>
+              <Clock size={16} />
+              <span>~{readTimeMin} min read</span>
+            </div>
+          </div>
+
+          <div>
+            <div style={{ fontSize: '0.725rem', fontWeight: 600, color: '#786B63', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+              Primary Keyword
+            </div>
+            <div style={{ marginTop: '3px' }}>
+              <span className="badge badge-primary">
+                {activeBlog.primary_keyword}
+              </span>
+            </div>
+          </div>
+
+          <div>
+            <div style={{ fontSize: '0.725rem', fontWeight: 600, color: '#786B63', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+              Tone &amp; Audience
+            </div>
+            <div style={{ fontSize: '0.825rem', fontWeight: 600, color: '#483D36', marginTop: '3px' }}>
+              {activeBlog.writing_tone || 'Conversational'} • {activeBlog.target_audience || 'General'}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Collapsible SERP Google Search Snippet Preview */}
+      <div
+        className="card"
+        style={{
+          marginBottom: '1.75rem',
+          padding: '1.25rem',
+          background: '#FFFFFF',
+          border: '1px solid #E8DFD5'
+        }}
+      >
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            marginBottom: '0.75rem',
+            cursor: 'pointer'
+          }}
+          onClick={() => setShowSerpPreview(!showSerpPreview)}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.85rem', fontWeight: 700, color: '#231B17' }}>
+            <Search size={15} color="#9D4221" />
+            <span>SERP Meta Snippet Preview</span>
+          </div>
+          <span style={{ fontSize: '0.75rem', color: '#9D4221', fontWeight: 600 }}>
+            {showSerpPreview ? 'Hide Snippet' : 'Show Snippet'}
           </span>
         </div>
 
-        <div className="outline-nav-list">
-          <div style={{ padding: '0.25rem 0.625rem 0.5rem', fontSize: '0.75rem', color: '#64748B', fontWeight: 600 }}>
-            H1 / H2 / H3 STRUCTURE ({outlineItems.length} Sections)
-          </div>
-
-          {outlineItems.length === 0 ? (
-            <div style={{ padding: '1rem', fontSize: '0.785rem', color: '#94A3B8', textAlign: 'center' }}>
-              Add H2 or H3 headings to populate the outline.
+        {showSerpPreview && (
+          <div
+            style={{
+              background: '#FAF7F2',
+              padding: '1rem',
+              borderRadius: '8px',
+              border: '1px solid #E8DFD5'
+            }}
+          >
+            <div style={{ fontSize: '0.8rem', color: '#483D36', display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '2px' }}>
+              <Globe size={13} color="#786B63" />
+              <span>https://writeflow.ai/blog/{activeBlog.slug || 'article'}</span>
             </div>
-          ) : (
-            outlineItems.map((item, idx) => (
-              <div key={idx} className={`outline-item level-${item.level}`}>
-                <span className="heading-badge">H{item.level}</span>
-                <span>{item.text}</span>
-              </div>
-            ))
-          )}
-        </div>
-      </aside>
-
-      {/* CENTER COLUMN: Document Canvas & Formatting Toolbar */}
-      <section className="editor-center-pane">
-        {/* Top Action Bar */}
-        <div className="editor-top-actions">
-          <div className="doc-metrics">
-            <span>
-              Words: <strong>{currentWords}</strong>
-            </span>
-            <span>
-              Characters: <strong>{currentChars}</strong>
-            </span>
-            <span style={{ fontSize: '0.75rem', color: '#059669', background: '#ECFDF5', padding: '2px 8px', borderRadius: '4px', fontWeight: 600 }}>
-              Markdown Preserved
-            </span>
-          </div>
-
-          <div className="doc-actions-group">
-            <button className="btn btn-secondary btn-sm" onClick={handleSave}>
-              <Save size={14} />
-              <span>Save Draft</span>
-            </button>
-
-            <button className="btn btn-secondary btn-sm" onClick={handleCopy}>
-              <Copy size={14} />
-              <span>Copy Markdown</span>
-            </button>
-
-            <button
-              className="btn btn-secondary btn-sm"
-              onClick={() => {
-                handleSave();
-                navigate('/humanize');
-              }}
-              style={{ color: '#065F46', background: '#ECFDF5', borderColor: '#A7F3D0' }}
-            >
-              <Sparkles size={14} color="#10B981" />
-              <span>Humanize This Blog</span>
-            </button>
-
-            <button
-              className="btn btn-secondary btn-sm"
-              onClick={() => {
-                handleSave();
-                navigate('/analysis');
-              }}
-            >
-              <BarChart3 size={14} />
-              <span>Analyze</span>
-            </button>
-
-            {/* Export Dropdown */}
-            <div style={{ position: 'relative' }}>
-              <button
-                className="btn btn-secondary btn-sm"
-                onClick={() => setExportMenuOpen(!exportMenuOpen)}
-              >
-                <Download size={14} />
-                <span>Export</span>
-              </button>
-
-              {exportMenuOpen && (
-                <div
-                  style={{
-                    position: 'absolute',
-                    right: 0,
-                    top: '110%',
-                    background: '#FFFFFF',
-                    border: '1px solid #E2E8F0',
-                    borderRadius: '8px',
-                    boxShadow: '0 4px 6px -1px rgba(0,0,0,0.1)',
-                    zIndex: 20,
-                    minWidth: '150px',
-                    padding: '4px'
-                  }}
-                >
-                  <button
-                    className="btn btn-subtle btn-sm w-full"
-                    style={{ justifyContent: 'flex-start', textAlign: 'left' }}
-                    onClick={() => handleExport('markdown')}
-                  >
-                    Markdown (.md)
-                  </button>
-                  <button
-                    className="btn btn-subtle btn-sm w-full"
-                    style={{ justifyContent: 'flex-start', textAlign: 'left' }}
-                    onClick={() => handleExport('txt')}
-                  >
-                    Plain Text (.txt)
-                  </button>
-                </div>
-              )}
+            <div style={{ fontSize: '1.1rem', fontWeight: 600, color: '#1A0DAB', marginBottom: '4px', lineHeight: 1.3 }}>
+              {activeBlog.meta_title || activeBlog.title}
             </div>
-          </div>
-        </div>
-
-        {/* Rich-Text Formatting Toolbar */}
-        {editor && (
-          <div className="editor-toolbar">
-            <button
-              className={`toolbar-btn ${editor.isActive('bold') ? 'is-active' : ''}`}
-              onClick={() => editor.chain().focus().toggleBold().run()}
-              title="Bold"
-            >
-              <Bold />
-            </button>
-            <button
-              className={`toolbar-btn ${editor.isActive('italic') ? 'is-active' : ''}`}
-              onClick={() => editor.chain().focus().toggleItalic().run()}
-              title="Italic"
-            >
-              <Italic />
-            </button>
-
-            <span className="toolbar-divider" />
-
-            <button
-              className={`toolbar-btn ${editor.isActive('heading', { level: 1 }) ? 'is-active' : ''}`}
-              onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
-              title="H1 Heading"
-            >
-              <Heading1 />
-            </button>
-            <button
-              className={`toolbar-btn ${editor.isActive('heading', { level: 2 }) ? 'is-active' : ''}`}
-              onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
-              title="H2 Heading"
-            >
-              <Heading2 />
-            </button>
-            <button
-              className={`toolbar-btn ${editor.isActive('heading', { level: 3 }) ? 'is-active' : ''}`}
-              onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}
-              title="H3 Heading"
-            >
-              <Heading3 />
-            </button>
-
-            <span className="toolbar-divider" />
-
-            <button
-              className={`toolbar-btn ${editor.isActive('bulletList') ? 'is-active' : ''}`}
-              onClick={() => editor.chain().focus().toggleBulletList().run()}
-              title="Bullet List"
-            >
-              <List />
-            </button>
-            <button
-              className={`toolbar-btn ${editor.isActive('orderedList') ? 'is-active' : ''}`}
-              onClick={() => editor.chain().focus().toggleOrderedList().run()}
-              title="Numbered List"
-            >
-              <ListOrdered />
-            </button>
-            <button
-              className={`toolbar-btn ${editor.isActive('blockquote') ? 'is-active' : ''}`}
-              onClick={() => editor.chain().focus().toggleBlockquote().run()}
-              title="Direct Answer / Quote"
-            >
-              <Quote />
-            </button>
-            <button
-              className={`toolbar-btn ${editor.isActive('codeBlock') ? 'is-active' : ''}`}
-              onClick={() => editor.chain().focus().toggleCodeBlock().run()}
-              title="Code Block"
-            >
-              <Code />
-            </button>
-
-            <span className="toolbar-divider" />
-
-            <button
-              className="toolbar-btn"
-              onClick={() => editor.chain().focus().undo().run()}
-              disabled={!editor.can().undo()}
-              title="Undo"
-            >
-              <Undo />
-            </button>
-            <button
-              className="toolbar-btn"
-              onClick={() => editor.chain().focus().redo().run()}
-              disabled={!editor.can().redo()}
-              title="Redo"
-            >
-              <Redo />
-            </button>
+            <div style={{ fontSize: '0.825rem', color: '#4D5156', lineHeight: 1.45 }}>
+              {activeBlog.meta_description ||
+                `Complete guide explaining ${activeBlog.primary_keyword}. Includes comparative analysis, step-by-step instructions, and key FAQs.`}
+            </div>
           </div>
         )}
+      </div>
 
-        {/* Scrollable Document Canvas */}
-        <div className="editor-scroll-canvas">
-          <div className="editor-document-sheet">
-            {/* Meta tags preview header */}
-            <div
-              style={{
-                marginBottom: '2rem',
-                padding: '1rem',
-                background: '#F8FAFC',
-                border: '1px solid #E2E8F0',
-                borderRadius: '8px'
-              }}
-            >
-              <div style={{ fontSize: '0.725rem', fontWeight: 700, color: '#4F46E5', textTransform: 'uppercase', marginBottom: '4px' }}>
-                SERP Preview & Metadata
-              </div>
-              <div style={{ fontSize: '0.95rem', fontWeight: 700, color: '#0F172A', marginBottom: '4px' }}>
-                {activeBlog.meta_title || activeBlog.title}
-              </div>
-              <div style={{ fontSize: '0.775rem', color: '#059669', marginBottom: '4px' }}>
-                https://yoursite.com/blog/{activeBlog.slug}
-              </div>
-              <div style={{ fontSize: '0.8125rem', color: '#475569' }}>
-                {activeBlog.meta_description}
-              </div>
+      {/* Main Document Content Card */}
+      <div
+        className="card"
+        style={{
+          padding: '2.5rem 3rem',
+          background: '#FFFFFF',
+          border: '1px solid #E8DFD5',
+          boxShadow: '0 4px 20px rgba(40, 25, 15, 0.05)',
+          minHeight: '800px'
+        }}
+      >
+        {isEditing ? (
+          /* Editable Mode */
+          <div>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1.25rem', paddingBottom: '0.75rem', borderBottom: '1px solid #F2ECE4' }}>
+              <span className="badge badge-warning">
+                Editing Mode Active
+              </span>
+              <button
+                type="button"
+                className="btn btn-subtle btn-sm"
+                onClick={() => setIsEditing(false)}
+              >
+                Cancel
+              </button>
             </div>
 
-            {/* TipTap Editable Surface with Full Table Support */}
-            <EditorContent editor={editor} />
+            <div className="form-group">
+              <label>Blog Title</label>
+              <input
+                type="text"
+                className="form-control"
+                value={editableTitle}
+                onChange={(e) => setEditableTitle(e.target.value)}
+                style={{ fontSize: '1.25rem', fontWeight: 700 }}
+              />
+            </div>
+
+            <div className="form-group">
+              <label>Markdown Content (Includes headings, lists, tables, and FAQs)</label>
+              <textarea
+                className="form-control"
+                rows={28}
+                value={editableContent}
+                onChange={(e) => setEditableContent(e.target.value)}
+                style={{ fontFamily: 'JetBrains Mono, monospace', fontSize: '0.9rem', lineHeight: 1.6 }}
+              />
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', marginTop: '1rem' }}>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => setIsEditing(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={handleSaveEdit}
+              >
+                <Save size={16} />
+                <span>Save Changes</span>
+              </button>
+            </div>
           </div>
-        </div>
-      </section>
-
-      {/* RIGHT COLUMN: SEO, AEO & EEAT Recommendations */}
-      <aside className="editor-sidebar-right">
-        {/* Tabs */}
-        <div className="sidebar-tabs">
-          <button
-            className={`tab-btn ${activeTabRight === 'seo' ? 'active' : ''}`}
-            onClick={() => setActiveTabRight('seo')}
-          >
-            SEO & Keywords
-          </button>
-          <button
-            className={`tab-btn ${activeTabRight === 'aeo' ? 'active' : ''}`}
-            onClick={() => setActiveTabRight('aeo')}
-          >
-            AEO & Structure
-          </button>
-          <button
-            className={`tab-btn ${activeTabRight === 'eeat' ? 'active' : ''}`}
-            onClick={() => setActiveTabRight('eeat')}
-          >
-            EEAT Accuracy
-          </button>
-        </div>
-
-        <div className="inspector-content">
-          {activeTabRight === 'seo' && (
-            <>
-              {/* Primary Keyword Coverage */}
-              <div className="inspector-section">
-                <div className="inspector-title">
-                  <span>Primary Keyword</span>
-                  <span className="badge badge-generated">{keywordMetrics.primaryCount} Mentions</span>
-                </div>
-                <div
-                  style={{
-                    padding: '0.625rem 0.75rem',
-                    background: '#F8FAFC',
-                    border: '1px solid #E2E8F0',
-                    borderRadius: '6px',
-                    fontSize: '0.8125rem',
-                    fontWeight: 600,
-                    color: '#0F172A'
-                  }}
-                >
-                  {activeBlog.primary_keyword}
-                </div>
-              </div>
-
-              {/* Secondary Keywords Coverage */}
-              <div className="inspector-section">
-                <div className="inspector-title">
-                  <span>Secondary Keywords</span>
-                  <span>{keywordMetrics.secondaries.length} Configured</span>
-                </div>
-                {keywordMetrics.secondaries.map((sec) => (
-                  <div key={sec.keyword} className="keyword-badge-row">
-                    <span className="kw-name">{sec.keyword}</span>
-                    <span className="kw-count">{sec.count}x</span>
-                  </div>
-                ))}
-              </div>
-
-              {/* SEO Checklist */}
-              <div className="inspector-section">
-                <div className="inspector-title">SEO Quality Checklist</div>
-                <div className="checklist-item">
-                  <CheckCircle2 size={16} className="checked" />
-                  <span>Primary keyword in H1 Heading</span>
-                </div>
-                <div className="checklist-item">
-                  <CheckCircle2 size={16} className="checked" />
-                  <span>Primary keyword in opening 150 words</span>
-                </div>
-                <div className="checklist-item">
-                  <CheckCircle2 size={16} className="checked" />
-                  <span>Meta title within 60 character limit</span>
-                </div>
-                <div className="checklist-item">
-                  <CheckCircle2 size={16} className="checked" />
-                  <span>Meta description with CTA within 160 chars</span>
-                </div>
-                <div className="checklist-item">
-                  <CheckCircle2 size={16} className="checked" />
-                  <span>Heading tags follow proper H2/H3 nesting</span>
-                </div>
-              </div>
-            </>
-          )}
-
-          {activeTabRight === 'aeo' && (
-            <>
-              <div className="inspector-section">
-                <div className="inspector-title">AEO Direct Answer Quality</div>
-                <div className="checklist-item">
-                  <CheckCircle2 size={16} className="checked" />
-                  <span>Question-framed subheadings detected</span>
-                </div>
-                <div className="checklist-item">
-                  <CheckCircle2 size={16} className="checked" />
-                  <span>Direct Answer callout box included</span>
-                </div>
-                <div className="checklist-item">
-                  <CheckCircle2 size={16} className="checked" />
-                  <span>Comparison table for structured extraction</span>
-                </div>
-                <div className="checklist-item">
-                  <CheckCircle2 size={16} className="checked" />
-                  <span>FAQ section addressing real user queries</span>
-                </div>
-              </div>
-            </>
-          )}
-
-          {activeTabRight === 'eeat' && (
-            <>
-              <div className="inspector-section">
-                <div className="inspector-title">EEAT Accuracy Signals</div>
-                <div className="checklist-item">
-                  <CheckCircle2 size={16} className="checked" />
-                  <span>Accurate, reproducible procedural steps</span>
-                </div>
-                <div className="checklist-item">
-                  <CheckCircle2 size={16} className="checked" />
-                  <span>Concrete commands and SQL examples</span>
-                </div>
-                <div className="checklist-item">
-                  <CheckCircle2 size={16} className="checked" />
-                  <span>No fabricated author claims or fake stats</span>
-                </div>
-                <div className="checklist-item">
-                  <CheckCircle2 size={16} className="checked" />
-                  <span>Technical terminology used accurately</span>
-                </div>
-              </div>
-            </>
-          )}
-        </div>
-      </aside>
+        ) : (
+          /* Rendered Rich Reader Mode */
+          <div
+            className="ProseMirror"
+            dangerouslySetInnerHTML={{
+              __html: markdownToHtml(activeBlog.content_markdown || '')
+            }}
+          />
+        )}
+      </div>
     </div>
   );
 };

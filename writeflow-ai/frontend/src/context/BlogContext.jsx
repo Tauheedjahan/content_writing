@@ -1,43 +1,154 @@
-import React, { createContext, useContext, useState, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import { INITIAL_MOCK_BLOGS, generateMockBlogArticle } from '../utils/mockBlogGenerator';
 
 const BlogContext = createContext(null);
 
+const STORAGE_KEY = 'writeflow_blogs_v2';
+
 export const BlogProvider = ({ children }) => {
-  // Session-only active states (zero server or local disk persistence)
-  const [currentBlog, setCurrentBlog] = useState(null);
-  const [currentComparison, setCurrentComparison] = useState(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState(null);
+  // Load blogs from localStorage or initialize with high-fidelity realistic mock blogs
+  const [blogs, setBlogs] = useState(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          return parsed;
+        }
+      }
+    } catch (e) {
+      console.warn('Failed to parse saved blogs from localStorage', e);
+    }
+    return INITIAL_MOCK_BLOGS;
+  });
+
+  // Currently active blog (viewed in Editor)
+  const [currentBlog, setCurrentBlog] = useState(() => {
+    return blogs[0] || null;
+  });
+
+  // Active template selected from Templates page to pre-fill generator
+  const [activeTemplate, setActiveTemplate] = useState(null);
+
+  // Loading & Generation states
+  const [isGenerating, setIsGenerating] = useState(false);
+  const [generationStep, setGenerationStep] = useState(0);
+
+  // Global Toast Alerts
   const [toasts, setToasts] = useState([]);
 
-  // Toast notification dispatcher
+  // Sync blogs to localStorage
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(blogs));
+    } catch (e) {
+      console.warn('Failed to save blogs to localStorage', e);
+    }
+  }, [blogs]);
+
+  // Toast dispatcher
   const showToast = useCallback((message, type = 'success') => {
-    const id = Date.now();
+    const id = Date.now() + Math.random();
     setToasts((prev) => [...prev, { id, message, type }]);
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 4000);
+    }, 3800);
   }, []);
 
-  // Clear session to start completely fresh
-  const clearSession = useCallback(() => {
-    setCurrentBlog(null);
-    setCurrentComparison(null);
-    showToast('Session cleared. No history or draft retained.');
+  // Generate Blog (Frontend Realistic Simulation with progress states)
+  const generateBlog = useCallback(async (formData, onStepChange) => {
+    setIsGenerating(true);
+    setGenerationStep(0);
+
+    const steps = [
+      'Analyzing primary target keyword & search intent...',
+      'Architecting SEO outline and heading hierarchy...',
+      'Synthesizing practical insights, tables and lists...',
+      'Polishing natural sentence flow and formatting FAQs...',
+      'Finalizing publication-ready article!'
+    ];
+
+    // Simulate multi-phase generation with realistic progression
+    for (let i = 0; i < steps.length; i++) {
+      setGenerationStep(i);
+      if (onStepChange) onStepChange(i, steps[i]);
+      await new Promise((r) => setTimeout(r, 650));
+    }
+
+    const newBlog = generateMockBlogArticle({
+      primaryKeyword: formData.primaryKeyword,
+      additionalKeywords: formData.secondaryKeywords || [],
+      topic: formData.topic,
+      targetAudience: formData.targetAudience || 'General Readers',
+      writingTone: formData.writingTone || 'Conversational',
+      language: formData.language || 'English',
+      wordCount: formData.desiredWordCount || '1200 words',
+      additionalInstructions: formData.additionalInstructions || ''
+    });
+
+    setBlogs((prev) => [newBlog, ...prev]);
+    setCurrentBlog(newBlog);
+    setIsGenerating(false);
+    showToast('Your blog has been generated successfully!', 'success');
+    return newBlog;
   }, [showToast]);
+
+  // Update existing blog
+  const updateBlog = useCallback((id, updatedFields) => {
+    setBlogs((prev) =>
+      prev.map((blog) => {
+        if (blog.id === id) {
+          const updated = { ...blog, ...updatedFields, updated_at: new Date().toISOString() };
+          if (currentBlog?.id === id) {
+            setCurrentBlog(updated);
+          }
+          return updated;
+        }
+        return blog;
+      })
+    );
+    showToast('Blog changes saved!', 'success');
+  }, [currentBlog, showToast]);
+
+  // Delete blog
+  const deleteBlog = useCallback((id) => {
+    setBlogs((prev) => prev.filter((b) => b.id !== id));
+    if (currentBlog?.id === id) {
+      setCurrentBlog((prev) => (prev?.id === id ? null : prev));
+    }
+    showToast('Blog deleted from your history.', 'neutral');
+  }, [currentBlog, showToast]);
+
+  // Retrieve blog by ID
+  const getBlogById = useCallback((id) => {
+    return blogs.find((b) => b.id === id) || null;
+  }, [blogs]);
+
+  // Select a template to pre-fill generator
+  const selectTemplate = useCallback((template) => {
+    setActiveTemplate(template);
+    showToast(`Loaded "${template.name}" template parameters!`, 'success');
+  }, [showToast]);
+
+  const clearActiveTemplate = useCallback(() => {
+    setActiveTemplate(null);
+  }, []);
 
   return (
     <BlogContext.Provider
       value={{
+        blogs,
         currentBlog,
         setCurrentBlog,
-        currentComparison,
-        setCurrentComparison,
-        clearSession,
-        loading,
-        setLoading,
-        error,
-        setError,
+        activeTemplate,
+        selectTemplate,
+        clearActiveTemplate,
+        generateBlog,
+        updateBlog,
+        deleteBlog,
+        getBlogById,
+        isGenerating,
+        generationStep,
         showToast,
         toasts
       }}

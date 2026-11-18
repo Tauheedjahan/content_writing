@@ -1,25 +1,19 @@
 import React from 'react';
-import { useLocation, Link, useNavigate } from 'react-router-dom';
-import { Menu, X, PlusCircle, Trash2, ShieldCheck, Sparkles } from 'lucide-react';
+import { useLocation, Link } from 'react-router-dom';
+import { Menu, X, PlusCircle } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { useBlog } from '../context/BlogContext';
 
 const TopNavbar = ({ mobileOpen, setMobileOpen }) => {
   const location = useLocation();
-  const navigate = useNavigate();
   const { user } = useAuth();
-  const { currentBlog, clearSession } = useBlog();
 
-  // Determine current page title
   const getPageDetails = () => {
     const path = location.pathname;
-    if (path === '/') return { title: 'Blog Generator', pill: 'AI Generation' };
-    if (path.startsWith('/editor')) return { title: 'Blog Editor', pill: currentBlog ? 'Active Draft' : 'Workspace' };
-    if (path === '/humanize') return { title: 'Humanization Studio', pill: 'One-Click Engine' };
-    if (path.startsWith('/comparison')) return { title: 'Humanized Review', pill: 'Comparison' };
-    if (path === '/analysis') return { title: 'Content Analysis', pill: 'SEO • AEO • EEAT • GEO' };
-    if (path === '/settings') return { title: 'Settings', pill: 'Workspace' };
-    return { title: 'WriteFlow AI', pill: 'Stateless' };
+    if (path === '/') return { title: 'Create Blog', pill: 'AI Generator' };
+    if (path.startsWith('/editor')) return { title: 'Blog Editor', pill: 'Workspace' };
+    if (path === '/templates') return { title: 'Blog Templates', pill: 'Curated Outlines' };
+    if (path === '/settings') return { title: 'Settings', pill: 'Preferences' };
+    return { title: 'Writora', pill: 'Platform' };
   };
 
   const { title, pill } = getPageDetails();
@@ -43,47 +37,11 @@ const TopNavbar = ({ mobileOpen, setMobileOpen }) => {
       </div>
 
       <div className="topbar-right">
-        {/* Zero Retention Indicator */}
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '5px',
-            fontSize: '0.75rem',
-            fontWeight: 600,
-            color: '#059669',
-            background: '#ECFDF5',
-            padding: '4px 10px',
-            borderRadius: '999px',
-            border: '1px solid #A7F3D0'
-          }}
-        >
-          <ShieldCheck size={14} />
-          <span>Zero-Retention Mode</span>
-        </div>
-
-        {/* Clear Session Button (Wipe memory) */}
-        {currentBlog && (
-          <button
-            className="btn btn-subtle btn-sm"
-            onClick={() => {
-              if (window.confirm('Wipe current draft from session memory?')) {
-                clearSession();
-                navigate('/');
-              }
-            }}
-            title="Clear draft from session memory"
-          >
-            <Trash2 size={14} />
-            <span>Clear Session</span>
-          </button>
-        )}
-
-        {/* New Blog Button */}
+        {/* Quick CTA to Create Blog if not already on the home create page */}
         {location.pathname !== '/' && (
           <Link to="/" className="btn btn-primary btn-sm">
-            <PlusCircle size={14} />
-            <span>New Blog</span>
+            <PlusCircle size={15} />
+            <span>Create Blog</span>
           </Link>
         )}
 
@@ -91,21 +49,23 @@ const TopNavbar = ({ mobileOpen, setMobileOpen }) => {
         <Link to="/settings" style={{ textDecoration: 'none' }}>
           <div
             style={{
-              width: '34px',
-              height: '34px',
+              width: '36px',
+              height: '36px',
               borderRadius: '50%',
-              background: '#EEF2FF',
-              color: '#4F46E5',
+              background: '#FBF4F0',
+              color: '#9D4221',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              fontWeight: 600,
-              fontSize: '0.8125rem',
-              border: '1px solid rgba(79, 70, 229, 0.25)',
-              cursor: 'pointer'
+              fontWeight: 700,
+              fontSize: '0.85rem',
+              border: '1px solid #F3DDD3',
+              cursor: 'pointer',
+              transition: 'all 0.15s ease'
             }}
+            title="User Profile & Settings"
           >
-            {user.avatar}
+            {user?.avatar || 'W'}
           </div>
         </Link>
       </div>

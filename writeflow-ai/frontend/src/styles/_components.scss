@@ -26,11 +26,15 @@
   &.btn-primary {
     background-color: $primary;
     color: white;
-    box-shadow: 0 1px 2px rgba(79, 70, 229, 0.2);
+    box-shadow: 0 1px 2px rgba(157, 66, 33, 0.25);
 
     &:hover:not(:disabled) {
       background-color: $primary-hover;
-      box-shadow: 0 2px 4px rgba(79, 70, 229, 0.3);
+      box-shadow: 0 2px 5px rgba(157, 66, 33, 0.35);
+    }
+
+    &:active:not(:disabled) {
+      background-color: $primary-active;
     }
   }
 
@@ -42,7 +46,7 @@
     &:hover:not(:disabled) {
       background-color: $bg-subtle;
       color: $text-primary;
-      border-color: $border-focus;
+      border-color: $accent-sand;
     }
   }
 
@@ -56,18 +60,29 @@
     }
   }
 
+  &.btn-outline-primary {
+    background-color: transparent;
+    color: $primary;
+    border-color: $primary;
+
+    &:hover:not(:disabled) {
+      background-color: $primary-light;
+      color: $primary-hover;
+    }
+  }
+
   &.btn-danger {
     background-color: $danger-light;
     color: $danger-dark;
-    border-color: rgba(239, 68, 68, 0.2);
+    border-color: rgba(197, 48, 48, 0.2);
 
     &:hover:not(:disabled) {
-      background-color: #FEE2E2;
+      background-color: #FDE8E8;
     }
   }
 
   &.btn-sm {
-    padding: 0.375rem 0.625rem;
+    padding: 0.375rem 0.65rem;
     font-size: 0.775rem;
 
     svg {
@@ -77,7 +92,7 @@
   }
 
   &.btn-lg {
-    padding: 0.75rem 1.5rem;
+    padding: 0.8rem 1.6rem;
     font-size: 1rem;
     font-weight: 600;
   }
@@ -98,14 +113,14 @@
 
     .card-title {
       font-family: $font-heading;
-      font-size: 1.1rem;
+      font-size: 1.15rem;
       font-weight: 700;
       color: $text-primary;
       margin: 0 0 0.25rem 0;
     }
 
     .card-subtitle {
-      font-size: 0.825rem;
+      font-size: 0.85rem;
       color: $text-muted;
       margin: 0;
     }
@@ -122,10 +137,11 @@
 
 .stat-card {
   @include card-base;
-  padding: 1.25rem;
+  padding: 1.25rem 1.4rem;
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
+  background-color: $bg-card;
 
   .stat-info {
     .stat-label {
@@ -137,7 +153,7 @@
 
     .stat-value {
       font-family: $font-heading;
-      font-size: 1.625rem;
+      font-size: 1.65rem;
       font-weight: 700;
       color: $text-primary;
       margin-bottom: 0.35rem;
@@ -155,63 +171,92 @@
         color: $success;
       }
       &.neutral {
-        color: $text-muted;
+        color: $accent-brown;
       }
     }
   }
 
   .stat-icon {
-    width: 42px;
-    height: 42px;
-    border-radius: $radius-sm;
+    width: 44px;
+    height: 44px;
+    border-radius: $radius-md;
     display: flex;
     align-items: center;
     justify-content: center;
     background: $primary-light;
     color: $primary;
+    border: 1px solid $primary-light-border;
 
+    &.brown {
+      background: $accent-brown-light;
+      color: $accent-brown;
+      border-color: rgba(138, 75, 41, 0.2);
+    }
+    &.gold {
+      background: $accent-warm-gold-light;
+      color: $accent-warm-gold;
+      border-color: rgba(192, 138, 62, 0.2);
+    }
     &.green {
       background: $success-light;
       color: $success;
-    }
-    &.violet {
-      background: $accent-violet-light;
-      color: $accent-violet;
-    }
-    &.amber {
-      background: $warning-light;
-      color: $warning;
+      border-color: rgba(46, 125, 50, 0.2);
     }
   }
 }
 
 // Form Elements
 .form-group {
-  margin-bottom: 1.25rem;
+  margin-bottom: 1.35rem;
 
   label {
     display: block;
     font-size: 0.825rem;
     font-weight: 600;
     color: $text-secondary;
-    margin-bottom: 0.4rem;
+    margin-bottom: 0.45rem;
 
-    .required {
-      color: $danger;
-      margin-left: 2px;
+    .required-badge {
+      display: inline-block;
+      font-size: 0.7rem;
+      font-weight: 600;
+      color: $primary;
+      background: $primary-light;
+      border: 1px solid $primary-light-border;
+      padding: 1px 6px;
+      border-radius: $radius-full;
+      margin-left: 6px;
+    }
+
+    .optional-badge {
+      display: inline-block;
+      font-size: 0.7rem;
+      font-weight: 500;
+      color: $text-muted;
+      margin-left: 6px;
     }
   }
 
   .form-hint {
-    font-size: 0.75rem;
+    font-size: 0.775rem;
     color: $text-muted;
+    margin-top: 0.4rem;
+    line-height: 1.4;
+  }
+
+  .form-error {
+    font-size: 0.775rem;
+    color: $danger;
     margin-top: 0.35rem;
+    display: flex;
+    align-items: center;
+    gap: 4px;
   }
 }
 
 .form-control {
   width: 100%;
-  padding: 0.625rem 0.875rem;
+  padding: 0.65rem 0.875rem;
   font-family: $font-family;
   font-size: 0.875rem;
   background-color: $bg-card;
@@ -223,7 +268,7 @@
   &:focus {
     outline: none;
     border-color: $border-focus;
-    box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
+    box-shadow: 0 0 0 3px rgba(157, 66, 33, 0.12);
   }
 
   &::placeholder {
@@ -237,6 +282,17 @@
 
 select.form-control {
   cursor: pointer;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23786B63' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.75rem center;
+  padding-right: 2rem;
+  appearance: none;
+}
+
+textarea.form-control {
+  resize: vertical;
+  min-height: 90px;
+  line-height: 1.5;
 }
 
 // Tag Input Component
@@ -244,36 +300,40 @@ select.form-control {
   border: 1px solid $border-color;
   border-radius: $radius-sm;
   background: $bg-card;
-  padding: 0.35rem 0.5rem;
+  padding: 0.4rem 0.6rem;
   display: flex;
   flex-wrap: wrap;
-  gap: 0.375rem;
+  gap: 0.4rem;
   align-items: center;
+  min-height: 44px;
+  transition: all 0.15s ease;
 
   &:focus-within {
     border-color: $border-focus;
-    box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.12);
+    box-shadow: 0 0 0 3px rgba(157, 66, 33, 0.12);
   }
 
   .tag-chip {
-    background: $bg-subtle;
-    border: 1px solid $border-color;
-    border-radius: 4px;
+    background: $primary-light;
+    border: 1px solid $primary-light-border;
+    border-radius: $radius-full;
     font-size: 0.775rem;
-    padding: 2px 6px;
+    font-weight: 500;
+    padding: 3px 8px;
     display: inline-flex;
     align-items: center;
-    gap: 4px;
-    color: $text-secondary;
+    gap: 5px;
+    color: $primary-dark;
 
     button {
       background: none;
       border: none;
       cursor: pointer;
       padding: 0;
-      color: $text-muted;
+      color: $primary;
       display: flex;
       align-items: center;
+      transition: color 0.12s ease;
 
       &:hover {
         color: $danger;
@@ -284,11 +344,99 @@ select.form-control {
   input {
     border: none;
     outline: none;
-    font-size: 0.825rem;
+    font-size: 0.85rem;
     flex: 1;
-    min-width: 120px;
-    padding: 0.25rem 0.25rem;
+    min-width: 140px;
+    padding: 0.3rem 0.25rem;
     background: transparent;
+    color: $text-primary;
+
+    &::placeholder {
+      color: $text-light;
+    }
+  }
+}
+
+// Tone Selection Grid
+.tone-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(135px, 1fr));
+  gap: 0.65rem;
+}
+
+.tone-card {
+  border: 1px solid $border-color;
+  background: $bg-card;
+  border-radius: $radius-sm;
+  padding: 0.65rem 0.75rem;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  text-align: left;
+
+  &:hover {
+    border-color: $accent-sand;
+    background: $bg-subtle;
+  }
+
+  &.selected {
+    border-color: $primary;
+    background: $primary-light;
+    box-shadow: 0 0 0 1px $primary;
+
+    .tone-title {
+      color: $primary;
+      font-weight: 700;
+    }
+  }
+
+  .tone-title {
+    font-size: 0.8125rem;
+    font-weight: 600;
+    color: $text-primary;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .tone-desc {
+    font-size: 0.7rem;
+    color: $text-muted;
+    line-height: 1.25;
+  }
+}
+
+// Word Count Pill Grid
+.word-count-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.word-count-pill {
+  padding: 0.45rem 0.9rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  border-radius: $radius-full;
+  border: 1px solid $border-color;
+  background: $bg-card;
+  color: $text-secondary;
+  cursor: pointer;
+  transition: all 0.15s ease;
+
+  &:hover {
+    border-color: $accent-sand;
+    background: $bg-subtle;
+    color: $text-primary;
+  }
+
+  &.selected {
+    background: $primary;
+    color: white;
+    border-color: $primary;
+    font-weight: 600;
   }
 }
 
@@ -296,31 +444,78 @@ select.form-control {
 .badge {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   font-size: 0.725rem;
   font-weight: 600;
   padding: 2px 8px;
   border-radius: $radius-full;
 
-  &.badge-generated {
+  &.badge-primary {
     background: $primary-light;
-    color: $primary-dark;
+    color: $primary;
+    border: 1px solid $primary-light-border;
   }
-  &.badge-humanized {
+  &.badge-success {
     background: $success-light;
-    color: $success-dark;
+    color: $success;
+    border: 1px solid rgba(46, 125, 50, 0.2);
   }
-  &.badge-draft {
+  &.badge-warning {
+    background: $warning-light;
+    color: $warning;
+    border: 1px solid rgba(192, 125, 30, 0.2);
+  }
+  &.badge-neutral {
     background: $bg-subtle;
     color: $text-secondary;
+    border: 1px solid $border-color;
   }
-  &.badge-edited {
-    background: $warning-light;
-    color: $warning-dark;
+  &.badge-brown {
+    background: $accent-brown-light;
+    color: $accent-brown;
+    border: 1px solid rgba(138, 75, 41, 0.2);
   }
-  &.badge-completed {
-    background: $accent-violet-light;
-    color: $accent-violet;
+}
+
+// Table Component
+.table-container {
+  width: 100%;
+  overflow-x: auto;
+  border: 1px solid $border-color;
+  border-radius: $radius-md;
+  background: $bg-card;
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+    font-size: 0.85rem;
+
+    th {
+      background: $bg-subtle;
+      padding: 0.75rem 1rem;
+      font-weight: 600;
+      color: $text-secondary;
+      border-bottom: 1px solid $border-color;
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    td {
+      padding: 0.875rem 1rem;
+      border-bottom: 1px solid $border-light;
+      color: $text-primary;
+      vertical-align: middle;
+    }
+
+    tr:last-child td {
+      border-bottom: none;
+    }
+
+    tr:hover td {
+      background: $bg-card-hover;
+    }
   }
 }
 
@@ -334,21 +529,22 @@ select.form-control {
   justify-content: center;
 
   .empty-icon {
-    width: 54px;
-    height: 54px;
+    width: 56px;
+    height: 56px;
     border-radius: $radius-full;
-    background: $bg-subtle;
-    color: $text-muted;
+    background: $primary-light;
+    color: $primary;
     display: flex;
     align-items: center;
     justify-content: center;
     margin-bottom: 1rem;
+    border: 1px solid $primary-light-border;
   }
 
   h4 {
     font-family: $font-heading;
-    font-size: 1.1rem;
-    font-weight: 600;
+    font-size: 1.15rem;
+    font-weight: 700;
     color: $text-primary;
     margin: 0 0 0.35rem 0;
   }
@@ -356,8 +552,9 @@ select.form-control {
   p {
     font-size: 0.875rem;
     color: $text-muted;
-    max-width: 380px;
+    max-width: 400px;
     margin: 0 0 1.25rem 0;
+    line-height: 1.45;
   }
 }
 
@@ -365,8 +562,8 @@ select.form-control {
 .modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(15, 23, 42, 0.4);
-  backdrop-filter: blur(2px);
+  background: rgba(35, 27, 23, 0.45);
+  backdrop-filter: blur(4px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -382,7 +579,7 @@ select.form-control {
   max-width: 540px;
   width: 100%;
   overflow: hidden;
-  animation: fadeIn 0.15s ease-out;
+  animation: modalFadeIn 0.18s ease-out;
 
   .modal-header {
     padding: 1.25rem 1.5rem;
@@ -393,8 +590,9 @@ select.form-control {
 
     h3 {
       font-family: $font-heading;
-      font-size: 1.1rem;
+      font-size: 1.15rem;
       font-weight: 700;
+      color: $text-primary;
       margin: 0;
     }
 
@@ -403,7 +601,15 @@ select.form-control {
       border: none;
       cursor: pointer;
       color: $text-muted;
-      &:hover { color: $text-primary; }
+      display: flex;
+      align-items: center;
+      padding: 4px;
+      border-radius: $radius-sm;
+
+      &:hover {
+        color: $text-primary;
+        background: $bg-subtle;
+      }
     }
   }
 
@@ -422,8 +628,77 @@ select.form-control {
   }
 }
 
-@keyframes fadeIn {
-  from { opacity: 0; transform: scale(0.98); }
-  to { opacity: 1; transform: scale(1); }
+@keyframes modalFadeIn {
+  from { opacity: 0; transform: scale(0.96) translateY(4px); }
+  to { opacity: 1; transform: scale(1) translateY(0); }
 }
 
+// Generation Progress Bar & Steps
+.generation-progress-container {
+  margin: 1.5rem 0;
+
+  .progress-track {
+    width: 100%;
+    height: 8px;
+    background: $bg-muted;
+    border-radius: $radius-full;
+    overflow: hidden;
+    margin-bottom: 1.25rem;
+
+    .progress-bar-fill {
+      height: 100%;
+      background: linear-gradient(90deg, $primary 0%, $accent-brown 100%);
+      border-radius: $radius-full;
+      transition: width 0.3s ease;
+    }
+  }
+
+  .generation-steps-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+
+    .generation-step-item {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      font-size: 0.85rem;
+      color: $text-muted;
+      transition: all 0.2s ease;
+
+      &.completed {
+        color: $text-primary;
+        font-weight: 500;
+
+        .step-icon-wrap {
+          background: $success-light;
+          color: $success;
+          border-color: rgba(46, 125, 50, 0.25);
+        }
+      }
+
+      &.active {
+        color: $primary;
+        font-weight: 600;
+
+        .step-icon-wrap {
+          background: $primary-light;
+          color: $primary;
+          border-color: $primary-light-border;
+        }
+      }
+
+      .step-icon-wrap {
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: $bg-subtle;
+        border: 1px solid $border-color;
+        flex-shrink: 0;
+      }
+    }
+  }
+}

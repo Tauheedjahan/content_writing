@@ -33,32 +33,16 @@
     .brand-logo {
       display: flex;
       align-items: center;
-      gap: 0.625rem;
+      gap: 0.65rem;
       text-decoration: none;
       color: $text-primary;
 
-      .brand-icon {
-        width: 32px;
-        height: 32px;
-        background: linear-gradient(135deg, $primary 0%, #6366F1 100%);
-        border-radius: $radius-sm;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        color: white;
-        box-shadow: 0 2px 4px rgba(79, 70, 229, 0.25);
-      }
-
-      .brand-text {
-        font-family: $font-heading;
-        font-weight: 700;
-        font-size: 1.05rem;
-        letter-spacing: -0.02em;
-        color: $text-primary;
-
-        span {
-          color: $primary;
-        }
+      img {
+        height: 42px;
+        max-height: 46px;
+        max-width: 185px;
+        width: auto;
+        object-fit: contain;
       }
     }
 
@@ -67,26 +51,27 @@
       font-weight: 600;
       text-transform: uppercase;
       letter-spacing: 0.05em;
-      padding: 2px 6px;
-      border-radius: $radius-sm;
+      padding: 2px 7px;
+      border-radius: $radius-full;
       background: $primary-light;
-      color: $primary-dark;
+      color: $primary;
+      border: 1px solid $primary-light-border;
     }
   }
 
   .sidebar-nav {
     flex: 1;
-    padding: 1rem 0.75rem;
+    padding: 1.15rem 0.75rem;
     overflow-y: auto;
     @include scrollbar-subtle;
 
     .nav-label {
       font-size: 0.72rem;
-      font-weight: 600;
+      font-weight: 700;
       text-transform: uppercase;
-      letter-spacing: 0.05em;
+      letter-spacing: 0.06em;
       color: $text-muted;
-      padding: 0.5rem 0.625rem;
+      padding: 0.5rem 0.75rem;
       margin-top: 0.5rem;
       margin-bottom: 0.25rem;
     }
@@ -95,14 +80,14 @@
       display: flex;
       align-items: center;
       gap: 0.75rem;
-      padding: 0.55rem 0.75rem;
+      padding: 0.6rem 0.85rem;
       border-radius: $radius-sm;
       font-size: 0.875rem;
       font-weight: 500;
       color: $text-secondary;
       text-decoration: none;
       transition: all 0.15s ease;
-      margin-bottom: 2px;
+      margin-bottom: 3px;
 
       svg {
         width: 18px;
@@ -117,7 +102,7 @@
         color: $text-primary;
 
         svg {
-          color: $text-primary;
+          color: $primary;
         }
       }
 
@@ -125,6 +110,7 @@
         background-color: $primary-light;
         color: $primary-dark;
         font-weight: 600;
+        border-left: 3px solid $primary;
 
         svg {
           color: $primary;
@@ -163,17 +149,17 @@
       }
 
       .user-avatar {
-        width: 34px;
-        height: 34px;
+        width: 36px;
+        height: 36px;
         border-radius: $radius-full;
         background: $primary-light;
         color: $primary;
-        font-weight: 600;
+        font-weight: 700;
         font-size: 0.85rem;
         display: flex;
         align-items: center;
         justify-content: center;
-        border: 1px solid rgba(79, 70, 229, 0.2);
+        border: 1px solid $primary-light-border;
       }
 
       .user-info {
@@ -241,7 +227,8 @@
       font-weight: 600;
       border-radius: $radius-full;
       background: $bg-subtle;
-      color: $text-muted;
+      color: $text-secondary;
+      border: 1px solid $border-color;
 
       .dot {
         width: 6px;
@@ -256,35 +243,6 @@
     display: flex;
     align-items: center;
     gap: 0.875rem;
-
-    .topbar-search-trigger {
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-      padding: 0.45rem 0.875rem;
-      background: $bg-subtle;
-      border: 1px solid $border-color;
-      border-radius: $radius-sm;
-      font-size: 0.8125rem;
-      color: $text-muted;
-      cursor: pointer;
-      transition: all 0.15s ease;
-
-      &:hover {
-        background: $bg-card;
-        border-color: $border-focus;
-        color: $text-secondary;
-      }
-
-      kbd {
-        font-size: 0.6875rem;
-        background: $bg-card;
-        border: 1px solid $border-color;
-        border-radius: 4px;
-        padding: 1px 4px;
-        color: $text-light;
-      }
-    }
 
     .icon-button {
       width: 36px;
@@ -303,17 +261,7 @@
       &:hover {
         background: $bg-subtle;
         color: $text-primary;
-      }
-
-      .notification-dot {
-        position: absolute;
-        top: 6px;
-        right: 6px;
-        width: 7px;
-        height: 7px;
-        background: $primary;
-        border-radius: 50%;
-        border: 2px solid white;
+        border-color: $accent-sand;
       }
     }
   }
@@ -323,7 +271,7 @@
 .page-content {
   flex: 1;
   padding: 2rem;
-  max-width: 1440px;
+  max-width: 1320px;
   width: 100%;
   margin: 0 auto;
 
@@ -332,4 +280,3 @@
     padding: 0;
   }
 }
-

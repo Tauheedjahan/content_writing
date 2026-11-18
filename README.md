@@ -1,16 +1,14 @@
-# WriteFlow AI — Content Writing SaaS
+# Writora — AI-Powered Blog Writing Platform
 
-WriteFlow AI is a modern SaaS platform designed to generate SEO-optimized, AEO-friendly, EEAT-informed, and GEO-aware blog articles and transform them into natural, authentic, human-cadence content through a one-click humanization engine.
+Writora is a modern SaaS platform designed to generate SEO-optimized, highly structured, natural long-form blog articles with intelligent heading hierarchies, comparison tables, step-by-step instructions, and FAQs.
 
 ## 📁 Repository Structure
 
 ```text
 content_writing/
 ├── writeflow-ai/
-│   ├── frontend/         # React.js + Vite + TipTap Rich Text Editor
-│   ├── backend/          # Node.js + Express REST API (Stateless Architecture)
-│   ├── README.md         # Detailed WriteFlow AI platform documentation
-│   └── package.json
+│   ├── frontend/         # React.js + Vite (Clean Light Theme, Terracotta Palette)
+│   └── backend/          # Node.js + Express REST API (Modular Architecture)
 ├── package.json          # Monorepo root scripts
 ├── .gitignore
 └── README.md
@@ -20,36 +18,27 @@ content_writing/
 
 ### 1. Install Dependencies
 ```bash
-# Backend dependencies
-cd writeflow-ai/backend
-npm install
-
 # Frontend dependencies
-cd ../frontend
+cd writeflow-ai/frontend
+npm install
+
+# Backend dependencies
+cd ../backend
 npm install
 ```
 
-### 2. Configure Environment
-Copy `.env.example` in `writeflow-ai/backend` to `.env`:
-```bash
-cd writeflow-ai/backend
-cp .env.example .env
-```
-*(Optional: Add your `OPENAI_API_KEY`. If omitted, WriteFlow AI seamlessly operates using its built-in editorial simulation engine.)*
-
-### 3. Run the Development Servers
+### 2. Run the Development Servers
 From the root directory:
 ```bash
-# Terminal 1: Backend API (port 5000)
-npm run dev:backend
-
-# Terminal 2: Frontend App (port 5173)
+# Terminal 1: Frontend App (port 5173)
 npm run dev:frontend
+
+# Terminal 2: Backend API (port 5000)
+npm run dev:backend
 ```
 
 ## ✨ Core Features
-- **Blog Generator:** Topic-strict blog generation with question-based headings, direct answers, and comparison tables.
-- **TipTap Blog Editor:** Full WYSIWYG editor with live SEO, EEAT, and AEO quality checklists.
-- **AST-Powered Humanization Studio:** Deconstructs Markdown into abstract syntax tree nodes to humanize prose with dynamic sentence cadence while preserving 100% of headings, tables, links, and code blocks.
-- **Side-by-Side Comparison:** Interactive visual diff and editorial review studio.
-- **Quality Audit:** Real-time multi-dimensional scoring across SEO, AEO, EEAT, GEO, and Readability.
+- **Blog Generator Studio (`/`):** Primary keyword targeting, dynamic secondary keyword chips, topic briefs, tone and audience selection, and word count controls.
+- **Blog Editor (`/editor`):** Clean reading & editing workspace with copy to clipboard, TXT and Markdown export, word counters, and SERP snippet preview.
+- **Curated Templates (`/templates`):** 6 ready-to-use outline frameworks (How-To Guides, Product Comparisons, Pillar Content, Listicles, Thought Leadership, and Beginner Explainers).
+- **Settings (`/settings`):** Author profile customization, default editorial preferences, and modular AI engine selector (Claude 3.5 Sonnet, Gemini 2.0 Flash, Qwen 2.5, OpenAI).

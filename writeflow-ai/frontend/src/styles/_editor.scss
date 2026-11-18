@@ -172,7 +172,7 @@
         &.is-active {
           background: $primary-light;
           color: $primary;
-          border-color: rgba(79, 70, 229, 0.2);
+          border-color: $primary-light-border;
         }
       }
 
@@ -380,23 +380,25 @@
   }
 
   pre {
-    background: #0F172A;
-    color: #F8FAFC;
+    background: #241C18;
+    color: #FAF7F2;
     font-family: $font-mono;
     padding: 1rem;
     border-radius: $radius-sm;
     overflow-x: auto;
     font-size: 0.875rem;
     margin-bottom: 1.25rem;
+    border: 1px solid #382C26;
   }
 
   code {
     font-family: $font-mono;
     font-size: 0.85em;
     background: $bg-subtle;
-    color: $primary-dark;
+    color: $primary;
     padding: 2px 4px;
     border-radius: 3px;
+    border: 1px solid $border-light;
   }
 
   table {
@@ -421,7 +423,7 @@
     }
 
     tr:nth-child(even) {
-      background-color: #FAFBFC;
+      background-color: #FDFBF8;
     }
   }
 
