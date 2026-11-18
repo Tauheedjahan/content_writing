@@ -1,8 +1,141 @@
 /**
  * Vercel Serverless Function: /api/generate-blog
  * Securely connects to Google Gemini API using process.env.GEMINI_API_KEY.
+ * Dynamically resolves models via ModelService.ListModels across v1 & v1beta.
  * Stateless, zero-database architecture.
  */
+
+/**
+ * Dynamically queries Google's ModelService.ListModels to discover valid models,
+ * then invokes generateContent across v1 and v1beta API routes.
+ */
+async function callGeminiWithAutoDiscovery(apiKey, requestPayload) {
+  const userSpecifiedModel = process.env.GEMINI_MODEL
+    ? process.env.GEMINI_MODEL.trim().replace(/^models\//, '')
+    : null;
+
+  // 1. Query ModelService.ListModels across v1 and v1beta
+  const discoveryVersions = ['v1', 'v1beta'];
+  const discoveredPairs = [];
+
+  for (const apiVer of discoveryVersions) {
+    try {
+      const listUrl = `https://generativelanguage.googleapis.com/${apiVer}/models?key=${apiKey.trim()}`;
+      const res = await fetch(listUrl, { method: 'GET' });
+      
+      if (res.ok) {
+        const listData = await res.json();
+        const models = Array.isArray(listData.models) ? listData.models : [];
+        const contentModels = models
+          .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+          .map(m => m.name.replace(/^models\//, ''));
+
+        if (contentModels.length > 0) {
+          // If user specified a model and it's supported, prioritize it
+          if (userSpecifiedModel && contentModels.includes(userSpecifiedModel)) {
+            discoveredPairs.push({ model: userSpecifiedModel, apiVersion: apiVer });
+          }
+
+          // Prioritize known high-quality models
+          const preferences = [
+            'gemini-1.5-flash',
+            'gemini-1.5-flash-latest',
+            'gemini-2.0-flash',
+            'gemini-2.0-flash-exp',
+            'gemini-1.5-flash-8b',
+            'gemini-1.5-pro',
+            'gemini-1.5-pro-latest',
+            'gemini-pro'
+          ];
+
+          for (const pref of preferences) {
+            if (contentModels.includes(pref)) {
+              discoveredPairs.push({ model: pref, apiVersion: apiVer });
+            }
+          }
+
+          // Append any other model that supports generateContent
+          for (const m of contentModels) {
+            if (!discoveredPairs.some(p => p.model === m && p.apiVersion === apiVer)) {
+              discoveredPairs.push({ model: m, apiVersion: apiVer });
+            }
+          }
+        }
+      }
+    } catch (_) {
+      // Ignore network/DNS errors during discovery and proceed to fallbacks
+    }
+  }
+
+  // 2. Comprehensive static fallbacks (both v1 and v1beta)
+  const staticFallbacks = [
+    ...(userSpecifiedModel ? [
+      { model: userSpecifiedModel, apiVersion: 'v1' },
+      { model: userSpecifiedModel, apiVersion: 'v1beta' }
+    ] : []),
+    { model: 'gemini-1.5-flash', apiVersion: 'v1' },
+    { model: 'gemini-1.5-flash', apiVersion: 'v1beta' },
+    { model: 'gemini-1.5-flash-latest', apiVersion: 'v1beta' },
+    { model: 'gemini-1.5-pro', apiVersion: 'v1' },
+    { model: 'gemini-1.5-pro', apiVersion: 'v1beta' },
+    { model: 'gemini-2.0-flash', apiVersion: 'v1beta' },
+    { model: 'gemini-2.0-flash-exp', apiVersion: 'v1beta' },
+    { model: 'gemini-1.5-flash-8b', apiVersion: 'v1' },
+    { model: 'gemini-1.5-flash-8b', apiVersion: 'v1beta' },
+    { model: 'gemini-pro', apiVersion: 'v1' },
+    { model: 'gemini-pro', apiVersion: 'v1beta' }
+  ];
+
+  // Merge discovered candidates first, followed by static fallbacks (deduped)
+  const candidateList = [];
+  const visited = new Set();
+  for (const item of [...discoveredPairs, ...staticFallbacks]) {
+    const key = `${item.apiVersion}:${item.model}`;
+    if (!visited.has(key)) {
+      visited.add(key);
+      candidateList.push(item);
+    }
+  }
+
+  let lastError = null;
+
+  for (const { model, apiVersion } of candidateList) {
+    try {
+      const endpoint = `https://generativelanguage.googleapis.com/${apiVersion}/models/${model}:generateContent?key=${apiKey.trim()}`;
+      
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(requestPayload)
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        return { success: true, data, usedModel: model, apiVersion };
+      }
+
+      const errText = await response.text();
+      let parsedErr = null;
+      try { parsedErr = JSON.parse(errText); } catch (_) {}
+
+      lastError = parsedErr?.error?.message || `Model ${model} on ${apiVersion} returned HTTP ${response.status}: ${response.statusText}`;
+
+      // Stop cycling if API key is explicitly rejected as invalid (400 or 403)
+      if (response.status === 400 && lastError.toLowerCase().includes('api key')) {
+        break;
+      }
+      if (response.status === 403) {
+        break;
+      }
+    } catch (err) {
+      lastError = err.message;
+    }
+  }
+
+  return { success: false, error: lastError };
+}
 
 export default async function handler(req, res) {
   // CORS Configuration
@@ -137,67 +270,32 @@ ${additionalInstructions ? `- Custom Instructions: ${additionalInstructions.trim
 
 Generate the complete, publication-ready article now. Return only valid JSON.`;
 
-    // 4. Connect to Google Gemini API
-    const candidateModels = [
-      process.env.GEMINI_MODEL,
-      'gemini-1.5-flash',
-      'gemini-2.0-flash',
-      'gemini-1.5-pro'
-    ].filter(Boolean);
-
-    let geminiData = null;
-    let lastErrorDetails = null;
-
-    for (const model of candidateModels) {
-      try {
-        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey.trim()}`;
-        
-        const response = await fetch(endpoint, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({
-            contents: [
-              {
-                parts: [
-                  { text: `${systemPrompt}\n\n---\n\n${userPrompt}` }
-                ]
-              }
-            ],
-            generationConfig: {
-              temperature: 0.7,
-              topP: 0.95,
-              maxOutputTokens: 8192
-            }
-          })
-        });
-
-        if (response.ok) {
-          geminiData = await response.json();
-          break;
-        } else {
-          const errBody = await response.text();
-          let parsed;
-          try { parsed = JSON.parse(errBody); } catch (_) {}
-          lastErrorDetails = parsed?.error?.message || `Model ${model} failed with HTTP ${response.status}: ${response.statusText}`;
-
-          // If the key is invalid (400/403), stop cycling models
-          if (response.status === 400 || response.status === 403) {
-            break;
-          }
+    // 4. Connect to Google Gemini API using Auto-Discovery
+    const geminiPayload = {
+      contents: [
+        {
+          parts: [
+            { text: `${systemPrompt}\n\n---\n\n${userPrompt}` }
+          ]
         }
-      } catch (err) {
-        lastErrorDetails = err.message;
+      ],
+      generationConfig: {
+        temperature: 0.7,
+        topP: 0.95,
+        maxOutputTokens: 8192
       }
-    }
+    };
 
-    if (!geminiData) {
+    const geminiResult = await callGeminiWithAutoDiscovery(apiKey, geminiPayload);
+
+    if (!geminiResult.success || !geminiResult.data) {
       return res.status(502).json({
         error: 'Gemini API Error',
-        message: lastErrorDetails || 'Failed to generate content from Google Gemini API.'
+        message: geminiResult.error || 'Failed to generate content from Google Gemini API.'
       });
     }
+
+    const geminiData = geminiResult.data;
 
     // 5. Extract and parse generated text
     const candidate = geminiData.candidates?.[0];
@@ -270,7 +368,11 @@ Generate the complete, publication-ready article now. Return only valid JSON.`;
       meta_title: parsed.meta_title || `${finalTitle} | Complete Guide`,
       meta_description: parsed.meta_description || `Comprehensive guide on ${primaryKeyword.trim()}.`,
       content_markdown: contentMarkdown,
-      faqs: Array.isArray(parsed.faqs) ? parsed.faqs : []
+      faqs: Array.isArray(parsed.faqs) ? parsed.faqs : [],
+      generator_meta: {
+        model: geminiResult.usedModel,
+        apiVersion: geminiResult.apiVersion
+      }
     };
 
     return res.status(200).json({
