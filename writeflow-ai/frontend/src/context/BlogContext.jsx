@@ -55,42 +55,77 @@ export const BlogProvider = ({ children }) => {
     }, 3800);
   }, []);
 
-  // Generate Blog (Frontend Realistic Simulation with progress states)
+  // Generate Blog (Calls Google Gemini via /api/generate-blog)
   const generateBlog = useCallback(async (formData, onStepChange) => {
     setIsGenerating(true);
     setGenerationStep(0);
 
     const steps = [
-      'Analyzing primary target keyword & search intent...',
+      'Connecting to Gemini API & analyzing search intent...',
       'Architecting SEO outline and heading hierarchy...',
       'Synthesizing practical insights, tables and lists...',
       'Polishing natural sentence flow and formatting FAQs...',
       'Finalizing publication-ready article!'
     ];
 
-    // Simulate multi-phase generation with realistic progression
-    for (let i = 0; i < steps.length; i++) {
-      setGenerationStep(i);
-      if (onStepChange) onStepChange(i, steps[i]);
-      await new Promise((r) => setTimeout(r, 650));
+    if (onStepChange) onStepChange(0, steps[0]);
+
+    // Animate progress steps while waiting for Gemini API response
+    let currentStep = 0;
+    const progressTimer = setInterval(() => {
+      if (currentStep < steps.length - 2) {
+        currentStep += 1;
+        setGenerationStep(currentStep);
+        if (onStepChange) onStepChange(currentStep, steps[currentStep]);
+      }
+    }, 2400);
+
+    try {
+      const payload = {
+        primaryKeyword: formData.primaryKeyword,
+        secondaryKeywords: formData.secondaryKeywords || formData.additionalKeywords || [],
+        topic: formData.topic,
+        targetAudience: formData.targetAudience || 'General Readers',
+        writingTone: formData.writingTone || 'Conversational',
+        language: formData.language || 'English',
+        desiredWordCount: formData.desiredWordCount || '1200 words',
+        additionalInstructions: formData.additionalInstructions || ''
+      };
+
+      const response = await fetch('/api/generate-blog', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(payload)
+      });
+
+      clearInterval(progressTimer);
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}));
+        const errorMessage = errorData.message || errorData.error || `Server responded with HTTP ${response.status}`;
+        throw new Error(errorMessage);
+      }
+
+      const result = await response.json();
+      const newBlog = result.data || result;
+
+      // Final step progress indicator
+      setGenerationStep(steps.length - 1);
+      if (onStepChange) onStepChange(steps.length - 1, steps[steps.length - 1]);
+
+      setBlogs((prev) => [newBlog, ...prev]);
+      setCurrentBlog(newBlog);
+      setIsGenerating(false);
+      showToast('Your blog has been generated successfully by Gemini AI!', 'success');
+      return newBlog;
+    } catch (err) {
+      clearInterval(progressTimer);
+      setIsGenerating(false);
+      showToast(err.message || 'Failed to generate blog', 'error');
+      throw err;
     }
-
-    const newBlog = generateMockBlogArticle({
-      primaryKeyword: formData.primaryKeyword,
-      additionalKeywords: formData.secondaryKeywords || [],
-      topic: formData.topic,
-      targetAudience: formData.targetAudience || 'General Readers',
-      writingTone: formData.writingTone || 'Conversational',
-      language: formData.language || 'English',
-      wordCount: formData.desiredWordCount || '1200 words',
-      additionalInstructions: formData.additionalInstructions || ''
-    });
-
-    setBlogs((prev) => [newBlog, ...prev]);
-    setCurrentBlog(newBlog);
-    setIsGenerating(false);
-    showToast('Your blog has been generated successfully!', 'success');
-    return newBlog;
   }, [showToast]);
 
   // Update existing blog

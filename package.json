@@ -2,8 +2,10 @@
   "name": "writora-root",
   "version": "1.0.0",
   "private": true,
+  "type": "module",
   "description": "Writora — Modern AI-Powered Blog Writing Platform",
   "scripts": {
+    "build": "npm --prefix writeflow-ai/frontend run build",
     "dev:frontend": "npm --prefix writeflow-ai/frontend run dev",
     "dev:backend": "npm --prefix writeflow-ai/backend run dev",
     "start:backend": "npm --prefix writeflow-ai/backend start",

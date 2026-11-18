@@ -75,9 +75,10 @@ const BlogGeneratorForm = ({ initialValues = {}, onSuccess }) => {
   const [showProgressModal, setShowProgressModal] = useState(false);
   const [currentStepIndex, setCurrentStepIndex] = useState(0);
   const [currentStepText, setCurrentStepText] = useState('');
+  const [apiError, setApiError] = useState(null);
 
   const progressSteps = [
-    'Analyzing target keyword & search intent...',
+    'Connecting to Gemini API & analyzing search intent...',
     'Architecting SEO outline and heading hierarchy...',
     'Synthesizing practical insights, tables and lists...',
     'Polishing natural sentence flow and formatting FAQs...',
@@ -159,6 +160,7 @@ const BlogGeneratorForm = ({ initialValues = {}, onSuccess }) => {
     if (!validate()) return;
 
     setShowProgressModal(true);
+    setApiError(null);
 
     try {
       const finalCount = formData.desiredWordCount === 'Custom'
@@ -186,6 +188,7 @@ const BlogGeneratorForm = ({ initialValues = {}, onSuccess }) => {
       }, 400);
     } catch (err) {
       setShowProgressModal(false);
+      setApiError(err.message || 'Failed to generate blog with Gemini. Please check your connection and try again.');
       console.error(err);
     }
   };
@@ -193,6 +196,39 @@ const BlogGeneratorForm = ({ initialValues = {}, onSuccess }) => {
   return (
     <>
       <form onSubmit={handleSubmit} className="blog-generator-form">
+        {apiError && (
+          <div className="form-error-banner" style={{
+            display: 'flex',
+            alignItems: 'flex-start',
+            gap: '0.65rem',
+            padding: '0.85rem 1rem',
+            borderRadius: '10px',
+            backgroundColor: '#FEF2F2',
+            border: '1px solid #FCA5A5',
+            color: '#991B1B',
+            marginBottom: '1.25rem',
+            fontSize: '0.88rem',
+            lineHeight: 1.45
+          }}>
+            <AlertCircle size={18} style={{ flexShrink: 0, marginTop: '2px' }} />
+            <div style={{ flex: 1 }}>
+              <strong>Generation Error:</strong> {apiError}
+            </div>
+            <button
+              type="button"
+              onClick={() => setApiError(null)}
+              style={{
+                background: 'none',
+                border: 'none',
+                color: '#991B1B',
+                cursor: 'pointer',
+                padding: 0
+              }}
+            >
+              <X size={16} />
+            </button>
+          </div>
+        )}
         {/* A. PRIMARY KEYWORD */}
         <div className="form-group">
           <label htmlFor="primaryKeyword">
