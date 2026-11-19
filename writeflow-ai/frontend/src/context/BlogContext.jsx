@@ -4,6 +4,7 @@ import { INITIAL_MOCK_BLOGS, generateMockBlogArticle } from '../utils/mockBlogGe
 const BlogContext = createContext(null);
 
 const STORAGE_KEY = 'writeflow_blogs_v2';
+const BACKEND_API_BASE = 'https://backend-roan-phi-70.vercel.app';
 
 export const BlogProvider = ({ children }) => {
   // Load blogs from localStorage or initialize with high-fidelity realistic mock blogs
@@ -92,7 +93,14 @@ export const BlogProvider = ({ children }) => {
         additionalInstructions: formData.additionalInstructions || ''
       };
 
-      const response = await fetch('/api/generate-blog', {
+      // In local dev, use relative /api/generate-blog (proxied to localhost:5000)
+      // In production, connect directly to the Backend Vercel project
+      const isLocal =
+        typeof window !== 'undefined' &&
+        (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+      const endpoint = isLocal ? '/api/generate-blog' : `${BACKEND_API_BASE}/api/generate-blog`;
+
+      const response = await fetch(endpoint, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json'

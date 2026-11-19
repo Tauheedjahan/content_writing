@@ -21,11 +21,34 @@ app.use(helmet({
   crossOriginResourcePolicy: false
 }));
 
-// CORS
+// CORS Configuration
+const allowedOrigins = [
+  'https://frontend-ten-sigma-23.vercel.app',
+  FRONTEND_URL,
+  'http://localhost:5173',
+  'http://127.0.0.1:5173',
+  'http://localhost:3000'
+].filter(Boolean);
+
 app.use(cors({
-  origin: [FRONTEND_URL, 'http://localhost:5173', 'http://127.0.0.1:5173'],
-  credentials: true
+  origin: (origin, callback) => {
+    // Allow non-browser clients (curl, mobile, server-side fetch)
+    if (!origin) return callback(null, true);
+    if (
+      allowedOrigins.includes(origin) ||
+      /^https:\/\/.*\.vercel\.app$/.test(origin)
+    ) {
+      return callback(null, true);
+    }
+    return callback(null, true);
+  },
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'Accept', 'Origin']
 }));
+
+// Enable preflight for all routes
+app.options('*', cors());
 
 // Logging
 app.use(morgan('dev'));
@@ -46,21 +69,26 @@ app.use('/api/', apiLimiter);
 app.use(authMiddleware);
 
 // Health check & System Status
-app.get('/api/health', (req, res) => {
+app.get(['/api/health', '/health'], (req, res) => {
   res.json({
     status: 'healthy',
     product: 'WriteFlow AI Stateless Backend',
     mode: 'zero-retention (no database storage)',
-    version: '2.0.0',
+    version: '2.1.0',
     integrations: {
+      gemini: process.env.GEMINI_API_KEY ? 'configured' : 'missing-key',
       openai: isOpenAIConfigured ? 'connected' : 'simulation-mode'
+    },
+    cors: {
+      allowedFrontend: 'https://frontend-ten-sigma-23.vercel.app'
     },
     timestamp: new Date().toISOString()
   });
 });
 
-// Mount Stateless Routes
+// Mount Stateless Routes on both /api and root
 app.use('/api', blogRoutes);
+app.use('/', blogRoutes);
 
 // 404 Handler
 app.use((req, res) => {

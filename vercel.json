@@ -2,7 +2,7 @@
   "buildCommand": "npm --prefix writeflow-ai/frontend run build",
   "outputDirectory": "writeflow-ai/frontend/dist",
   "rewrites": [
-    { "source": "/api/(.*)", "destination": "/api/$1" },
+    { "source": "/api/(.*)", "destination": "https://backend-roan-phi-70.vercel.app/api/$1" },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
 }

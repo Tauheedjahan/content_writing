@@ -1,10 +1,42 @@
 import { aiService } from '../services/ai.service.js';
+import { geminiService } from '../services/gemini.service.js';
 import { v4 as uuidv4 } from 'uuid';
+
+/**
+ * Primary Gemini Blog Generation Controller
+ * Stateless, high-speed, direct connection to Gemini API.
+ */
+export const generateGeminiBlogController = async (req, res) => {
+  try {
+    const payload = req.body;
+    const blog = await geminiService.generateBlog(payload);
+    return res.status(200).json({
+      success: true,
+      data: blog
+    });
+  } catch (err) {
+    console.error('Gemini Blog Generation Error:', err);
+    return res.status(err.status || 500).json({
+      error: err.name || 'Generation Error',
+      message: err.message || 'Failed to generate blog article via Gemini.'
+    });
+  }
+};
 
 export const generateBlogController = async (req, res, next) => {
   try {
     const payload = req.body;
-    // Generate full blog via modular AI service (stateless)
+
+    // Prioritize Gemini when GEMINI_API_KEY is configured
+    if (process.env.GEMINI_API_KEY) {
+      const blog = await geminiService.generateBlog(payload);
+      return res.status(200).json({
+        success: true,
+        data: blog
+      });
+    }
+
+    // Fallback to legacy aiService (OpenAI / Simulation)
     const generated = await aiService.generateBlog(payload);
 
     const blog = {
@@ -33,7 +65,7 @@ export const generateBlogController = async (req, res, next) => {
       created_at: new Date().toISOString()
     };
 
-    res.status(201).json({
+    return res.status(201).json({
       success: true,
       data: blog
     });
