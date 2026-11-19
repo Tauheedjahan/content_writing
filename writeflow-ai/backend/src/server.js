@@ -21,33 +21,25 @@ app.use(helmet({
   crossOriginResourcePolicy: false
 }));
 
-// CORS Configuration
-const allowedOrigins = [
-  'https://frontend-ten-sigma-23.vercel.app',
-  FRONTEND_URL,
-  'http://localhost:5173',
-  'http://127.0.0.1:5173',
-  'http://localhost:3000'
-].filter(Boolean);
+// Bulletproof CORS Middleware
+app.use((req, res, next) => {
+  const origin = req.headers.origin || '*';
+  res.setHeader('Access-Control-Allow-Origin', origin);
+  res.setHeader('Access-Control-Allow-Credentials', 'true');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, PUT, PATCH, POST, DELETE, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With, Accept, Origin');
 
+  if (req.method === 'OPTIONS') {
+    return res.status(204).end();
+  }
+  next();
+});
+
+// Fallback CORS package
 app.use(cors({
-  origin: (origin, callback) => {
-    // Allow non-browser clients (curl, mobile, server-side fetch)
-    if (!origin) return callback(null, true);
-    if (
-      allowedOrigins.includes(origin) ||
-      /^https:\/\/.*\.vercel\.app$/.test(origin)
-    ) {
-      return callback(null, true);
-    }
-    return callback(null, true);
-  },
-  credentials: true,
-  methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'Accept', 'Origin']
+  origin: true,
+  credentials: true
 }));
-
-// Enable preflight for all routes
 app.options('*', cors());
 
 // Logging
@@ -98,14 +90,16 @@ app.use((req, res) => {
 // Central Error Handler
 app.use(errorHandler);
 
-// Start Server
-app.listen(PORT, () => {
-  console.log(`===============================================`);
-  console.log(`🚀 WriteFlow AI Stateless Engine active on port ${PORT}`);
-  console.log(`📡 Health Check: http://localhost:${PORT}/api/health`);
-  console.log(`🔒 Data Storage: Disabled (Zero-retention / ephemeral)`);
-  console.log(`🔑 OpenAI Status: ${isOpenAIConfigured ? '✅ Connected' : 'ℹ️ Simulation/Fallback Engine'}`);
-  console.log(`===============================================`);
-});
+// Start Server when not in Vercel Serverless environment
+if (!process.env.VERCEL && process.env.NODE_ENV !== 'test') {
+  app.listen(PORT, () => {
+    console.log(`===============================================`);
+    console.log(`🚀 WriteFlow AI Stateless Engine active on port ${PORT}`);
+    console.log(`📡 Health Check: http://localhost:${PORT}/api/health`);
+    console.log(`🔒 Data Storage: Disabled (Zero-retention / ephemeral)`);
+    console.log(`🔑 OpenAI Status: ${isOpenAIConfigured ? '✅ Connected' : 'ℹ️ Simulation/Fallback Engine'}`);
+    console.log(`===============================================`);
+  });
+}
 
 export default app;

@@ -93,27 +93,59 @@ export const BlogProvider = ({ children }) => {
         additionalInstructions: formData.additionalInstructions || ''
       };
 
-      // In local dev, use relative /api/generate-blog (proxied to localhost:5000)
-      // In production, connect directly to the Backend Vercel project
+      // Candidate endpoints to handle direct backend calls, legacy routes, and reverse proxy
       const isLocal =
         typeof window !== 'undefined' &&
         (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
-      const endpoint = isLocal ? '/api/generate-blog' : `${BACKEND_API_BASE}/api/generate-blog`;
 
-      const response = await fetch(endpoint, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify(payload)
-      });
+      const candidateEndpoints = isLocal
+        ? ['/api/generate-blog', '/api/blog/generate']
+        : [
+            `${BACKEND_API_BASE}/api/generate-blog`,
+            `${BACKEND_API_BASE}/api/blog/generate`,
+            '/api/generate-blog',
+            '/api/blog/generate'
+          ];
+
+      let response = null;
+      let lastErrorMessage = null;
+
+      for (const endpoint of candidateEndpoints) {
+        try {
+          const res = await fetch(endpoint, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify(payload)
+          });
+
+          if (res.ok) {
+            response = res;
+            break;
+          }
+
+          // If route not found (404), try next endpoint candidate
+          if (res.status === 404) {
+            continue;
+          }
+
+          const errBody = await res.json().catch(() => ({}));
+          lastErrorMessage = errBody.message || errBody.error || `Server responded with HTTP ${res.status}`;
+          break;
+        } catch (fetchErr) {
+          // If network / CORS error on direct call, fall through to same-origin proxy
+          lastErrorMessage = fetchErr.message;
+        }
+      }
 
       clearInterval(progressTimer);
 
-      if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        const errorMessage = errorData.message || errorData.error || `Server responded with HTTP ${response.status}`;
-        throw new Error(errorMessage);
+      if (!response) {
+        throw new Error(
+          lastErrorMessage ||
+            'Unable to communicate with the Backend API. Please ensure the Backend Vercel project is redeployed and running.'
+        );
       }
 
       const result = await response.json();
