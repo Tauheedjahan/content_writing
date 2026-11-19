@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { INITIAL_MOCK_BLOGS, generateMockBlogArticle } from '../utils/mockBlogGenerator';
+import { sanitizeBlogMarkdown } from '../utils/markdownUtils';
 
 const BlogContext = createContext(null);
 
@@ -150,6 +151,11 @@ export const BlogProvider = ({ children }) => {
 
       const result = await response.json();
       const newBlog = result.data || result;
+
+      // Sanitize markdown content before storing
+      if (newBlog && newBlog.content_markdown) {
+        newBlog.content_markdown = sanitizeBlogMarkdown(newBlog.content_markdown, newBlog.title || formInputs.topic);
+      }
 
       // Final step progress indicator
       setGenerationStep(steps.length - 1);

@@ -1,9 +1,52 @@
 /**
  * Gemini Service for WriteFlow AI Backend
- * Securely communicates with Google Gemini API using process.env.GEMINI_API_KEY.
- * Dynamically discovers available models via ModelService.ListModels across v1 & v1beta.
+ * Generates clean, publication-ready, authoritative blog articles.
+ * Strictly eliminates internal monologue, drafting notes, self-corrections, and outlines.
  * Stateless, zero-database architecture.
  */
+
+export function sanitizeBlogMarkdown(content, fallbackTitle) {
+  if (!content || typeof content !== 'string') return '# ' + (fallbackTitle || 'Blog Article') + '\n\n';
+
+  let cleaned = content.trim();
+
+  // 1. Remove XML/HTML thinking tags (<thought>, <thinking>, <reasoning>, <scratchpad>)
+  cleaned = cleaned.replace(/<(thought|thinking|reasoning|scratchpad)>[\s\S]*?<\/\1>/gi, '');
+
+  // 2. Remove raw JSON fences if model mistakenly wrapped the article in a JSON code block
+  cleaned = cleaned.replace(/^```json\s*\{[\s\S]*?"content_markdown":\s*"([\s\S]*?)"[\s\S]*?\}\s*```$/i, '$1');
+
+  // 3. Remove any preamble before the first H1 (# Title)
+  const firstH1Index = cleaned.search(/^#\s+[^\n]+/m);
+  if (firstH1Index > 0) {
+    cleaned = cleaned.substring(firstH1Index);
+  }
+
+  // 4. Remove duplicate outline / drafting plan sections
+  cleaned = cleaned.replace(
+    /##\s+(?:Outline|Content Plan|Table of Contents|Drafting Strategy|Content Outline)[\s\S]*?(?=\n##\s+(?!Outline|Content Plan|Table of Contents|Drafting Strategy|Content Outline))/gi,
+    ''
+  );
+
+  // 5. Remove meta lines like Self-correction, Word count calculation, Drafting notes
+  cleaned = cleaned.replace(
+    /^(\*+)?(?:Self-correction|Wait,\s*I\s*need|Let's\s*write|Word\s*count\s*(?:check|calc|goal)|Drafting\s*notes?|Internal\s*plan|Planning\s*notes?)[:\s][^\n]*$/gim,
+    ''
+  );
+
+  // 6. Remove trailing word count / disclaimer notes
+  cleaned = cleaned.replace(/\n+(?:\*+)?(?:Word count:|Total words:|Note: The above article)[^\n]*$/gi, '');
+
+  // 7. Clean up multiple blank lines
+  cleaned = cleaned.replace(/\n{3,}/g, '\n\n').trim();
+
+  // 8. Ensure document starts with H1 title
+  if (!cleaned.startsWith('# ')) {
+    cleaned = '# ' + (fallbackTitle || 'Blog Article') + '\n\n' + cleaned;
+  }
+
+  return cleaned;
+}
 
 async function callGeminiWithAutoDiscovery(apiKey, requestPayload) {
   const userSpecifiedModel = process.env.GEMINI_MODEL
@@ -175,62 +218,62 @@ export class GeminiService {
       ? secondaryKeywords.filter(Boolean).join(', ')
       : String(secondaryKeywords || '');
 
-    const systemPrompt = `You are an elite, publication-grade blog writer, SEO/AEO strategist, and domain specialist.
-Your mission is to write a comprehensive, authoritative, deeply engaging, and natural blog article strictly on the user's topic.
+    const systemPrompt = `You are an expert human blog writer and senior editorial strategist.
+Your sole mission is to generate a complete, polished, publication-ready blog article that reads naturally, authoritatively, and smoothly.
 
-CORE PRINCIPLES:
-1. STRICT TOPICAL RELEVANCE:
-   - Stay 100% focused on the primary keyword and topic.
-   - Do NOT wander into unrelated generic SEO filler, unrelated hosting, or off-topic marketing jargon.
-   - Weave secondary keywords in naturally only where grammatically and contextually appropriate. Never force keywords into clunky sentences.
+CRITICAL CONTENT RESTRICTIONS:
+- DO NOT output internal reasoning, planning steps, or drafting thoughts.
+- DO NOT include self-corrections or phrases like "Wait, let me...", "Let's write...", "Self-correction:", or "I need to check...".
+- DO NOT mention word count calculations, target word count goals, or metadata reflections.
+- DO NOT repeat or print a separate outline/bulleted plan before or after the article.
+- DO NOT include placeholder text, unfinished sections, or multiple versions of the same section.
+- DO NOT output raw JSON explanations, code block fences, or commentary outside the required JSON structure.
+- content_markdown MUST contain ONLY the final blog article ready for publishing, starting directly with "# [Blog Title]".
 
-2. EDITORIAL STRUCTURE:
-   - One compelling H1 title at the very top.
-   - Engaging introduction (100–250 words) that hooks the reader and establishes clear relevance.
-   - 4 to 8 detailed H2 and H3 sections covering every practical aspect of the topic.
-   - AEO (Answer Engine Optimization): For question-based headings (e.g. "What Is...", "Why Does..."), provide a direct, concise 1-2 sentence answer immediately in the first paragraph before elaborating.
-   - Short, punchy paragraphs (2–4 sentences).
-   - Use bullet points for feature lists, benefits, or considerations.
-   - Use numbered lists for step-by-step processes or workflows.
-   - Include at least one practical Markdown comparison table (| Feature / Dimension | Option A | Option B |) where a comparison adds value.
-   - Include practical examples, technical explanations, or configuration/code snippets when appropriate.
-   - A strong Conclusion summarizing practical takeaways.
-   - An H2 "Frequently Asked Questions" section with 4 to 6 relevant FAQs with clear, helpful answers.
+REQUIRED ARTICLE STRUCTURE (Inside content_markdown):
+1. Exactly ONE clear, engaging H1 Title at the very start (# Title).
+2. A short, engaging Introduction (100–250 words) that hooks the target audience and naturally incorporates the primary keyword.
+3. 4 to 8 well-structured H2 sections, with descriptive H3 subsections for granular depth.
+4. Detailed, complete, and meaningful paragraphs under each heading (2–4 sentences per paragraph). Avoid lazy bullet lists where cohesive paragraphs belong.
+5. Direct Answers for question-based headings (AEO): For headings formulated as questions (e.g. "What Is...", "Why Does..."), provide a direct, concise 1-2 sentence answer in the very first paragraph under that heading before expanding with practical context.
+6. Concrete examples and relevant technical walkthroughs where appropriate.
+7. Numbered lists for sequential workflows or step-by-step instructions.
+8. Bullet points ONLY for genuine feature lists, benefits, or key takeaways.
+9. At least one informative Markdown comparison table (| Feature / Dimension | Option A | Option B |) when comparing tools, approaches, or concepts.
+10. A strong Conclusion summarizing actionable takeaways.
+11. An H2 "Frequently Asked Questions" section with 4 to 6 relevant FAQs providing clear, authoritative answers.
 
-3. EEAT & INTEGRITY:
-   - Provide accurate, reproducible explanations.
-   - Never fabricate statistics, fake case studies, or unverified claims.
-   - Write in an authentic, natural human cadence with varied sentence structures.
+SEO & INTEGRITY REQUIREMENTS:
+- Incorporate the primary keyword naturally in the title, opening introduction, and select headings.
+- Include secondary keywords only where they make grammatical and semantic sense without keyword stuffing.
+- Distinguish verified facts from assumptions; never invent fake statistics, fake case studies, or unverified claims.
+- Provide thorough, substantive depth to comfortably fulfill the target word count (${desiredWordCount}).
 
-4. TARGET LENGTH:
-   - Target word count: approximately ${desiredWordCount}. Provide thorough, substantive depth to comfortably fulfill this length.
-
-RESPONSE FORMAT REQUIREMENTS:
-You MUST respond ONLY with a single valid JSON object (no markdown code blocks, backticks, or text outside the JSON).
-The JSON object must have this exact structure:
+RESPONSE FORMAT:
+You MUST respond ONLY with a single valid, parseable JSON object matching this exact schema:
 {
   "title": "Clear, High-Impact Blog Title",
   "slug": "url-friendly-slug",
   "meta_title": "SEO Meta Title (under 60 characters)",
   "meta_description": "SEO Meta Description (140-160 characters)",
-  "content_markdown": "# Title Here\\n\\n[Complete article in Markdown formatting with H1, H2, H3, intro, comparison table, lists, conclusion, and FAQs]",
+  "content_markdown": "# Title Here\\n\\n[Complete polished blog in Markdown starting directly with # H1, intro, H2/H3 body with tables/lists/examples, conclusion, and FAQs. ZERO internal thinking notes.]",
   "faqs": [
-    { "question": "Question 1?", "answer": "Clear, informative answer 1." },
-    { "question": "Question 2?", "answer": "Clear, informative answer 2." }
+    { "question": "Question 1?", "answer": "Clear, authoritative answer 1." },
+    { "question": "Question 2?", "answer": "Clear, authoritative answer 2." }
   ]
 }`;
 
-    const userPrompt = `Please write the blog post with the following specifications:
+    const userPrompt = `Please write the complete, polished blog post with the following specifications:
 - Primary SEO Keyword: ${primaryKeyword.trim()}
-- Topic / Brief: ${topic.trim()}
-- Secondary Keywords: ${secondaryList || 'None specified'}
+- Blog Topic / Brief: ${topic.trim()}
+- Supporting Keywords: ${secondaryList || 'Integrate naturally where relevant'}
 - Target Audience: ${targetAudience}
 - Writing Tone: ${writingTone}
 - Language: ${language}
 - Target Word Count: approximately ${desiredWordCount}
-${additionalInstructions ? `- Custom Instructions: ${additionalInstructions.trim()}` : ''}
+${additionalInstructions ? `- Custom Writing Instructions: ${additionalInstructions.trim()}` : ''}
 
-Generate the complete, publication-ready article now. Return only valid JSON.`;
+REMINDER: Return ONLY the valid JSON object. In content_markdown, output ONLY the final ready-to-publish article starting with '# Title'. No planning, no outlines, no self-corrections, no meta-commentary.`;
 
     const geminiPayload = {
       contents: [
@@ -239,9 +282,10 @@ Generate the complete, publication-ready article now. Return only valid JSON.`;
         }
       ],
       generationConfig: {
-        temperature: 0.7,
+        temperature: 0.65,
         topP: 0.95,
-        maxOutputTokens: 8192
+        maxOutputTokens: 8192,
+        responseMimeType: 'application/json'
       }
     };
 
@@ -294,12 +338,10 @@ Generate the complete, publication-ready article now. Return only valid JSON.`;
     }
 
     const finalTitle = parsed.title || topic.trim();
-    let contentMarkdown = parsed.content_markdown || '';
-    if (!contentMarkdown.startsWith('# ')) {
-      contentMarkdown = `# ${finalTitle}\n\n${contentMarkdown}`;
-    }
+    // Run the robust post-processing sanitizer to strip any internal planning, self-corrections, or outlines
+    const sanitizedMarkdown = sanitizeBlogMarkdown(parsed.content_markdown || '', finalTitle);
 
-    const calculatedWordCount = contentMarkdown.split(/\s+/).filter(Boolean).length;
+    const calculatedWordCount = sanitizedMarkdown.split(/\s+/).filter(Boolean).length;
     const finalSlug = parsed.slug || finalTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
 
     return {
@@ -318,7 +360,7 @@ Generate the complete, publication-ready article now. Return only valid JSON.`;
       created_at: new Date().toISOString(),
       meta_title: parsed.meta_title || `${finalTitle} | Complete Guide`,
       meta_description: parsed.meta_description || `Comprehensive guide on ${primaryKeyword.trim()}.`,
-      content_markdown: contentMarkdown,
+      content_markdown: sanitizedMarkdown,
       faqs: Array.isArray(parsed.faqs) ? parsed.faqs : [],
       generator_meta: {
         model: geminiResult.usedModel,
