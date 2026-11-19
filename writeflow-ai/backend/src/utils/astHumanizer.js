@@ -282,3 +282,48 @@ export class ASTDocumentHumanizer {
   }
 }
 
+// Direct CLI test execution
+if (import.meta.filename === process.argv[1] || (process.argv[1] && process.argv[1].endsWith('astHumanizer.js'))) {
+  const sampleMarkdown = `# Complete Guide to Cloud Computing
+
+In today's fast-paced digital world, businesses must adapt quickly. Furthermore, cloud computing stands as a testament to modern engineering.
+
+In this guide, we will explore key cloud architecture models.
+
+## Key Benefits
+
+- High availability across multiple regions
+- Automated scalability for fluctuating workloads
+- Cost optimization without sacrificing performance
+
+## Comparison Table
+
+| Architecture | Scalability | Maintenance Overhead |
+| --- | --- | --- |
+| Monolithic | Manual & Slow | High internal overhead |
+| Cloud Serverless | Instant & Automatic | Fully provider managed |
+
+\`\`\`javascript
+// Sample cloud client initialization
+import { CloudClient } from '@cloud/sdk';
+const client = new CloudClient({ region: 'us-east-1' });
+\`\`\`
+
+In conclusion, adopting modern cloud infrastructure accelerates development and reliability.`;
+
+  console.log('========================================');
+  console.log('🤖 WRITEFLOW AI: AST DOCUMENT HUMANIZER');
+  console.log('========================================\n');
+  console.log('--- [1] ORIGINAL INPUT MARKDOWN ---');
+  console.log(sampleMarkdown);
+  console.log('\n--- [2] PARSED AST NODES COUNT ---');
+  const parsedNodes = ASTDocumentHumanizer.parseToAST(sampleMarkdown);
+  console.log(`Parsed ${parsedNodes.length} structured AST nodes:`, parsedNodes.map(n => n.type));
+  console.log('\n--- [3] HUMANIZED MARKDOWN OUTPUT ---');
+  console.log(ASTDocumentHumanizer.humanizeDocument(sampleMarkdown));
+  console.log('\n========================================');
+  console.log('✅ AST Humanization Completed Successfully!');
+  console.log('========================================');
+}
+
+
