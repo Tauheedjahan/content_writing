@@ -10,6 +10,21 @@ export function sanitizeBlogMarkdown(content, fallbackTitle) {
 
   let cleaned = content.trim();
 
+  // Handle case where raw JSON string was passed directly
+  if (cleaned.startsWith('{') && (cleaned.includes('"content_markdown"') || cleaned.includes('"title"'))) {
+    try {
+      const parsed = JSON.parse(cleaned);
+      if (parsed.content_markdown) {
+        cleaned = parsed.content_markdown.trim();
+      }
+    } catch {
+      const match = cleaned.match(/"content_markdown"\s*:\s*"([\s\S]*?)"(?:\s*,|\s*\})/);
+      if (match) {
+        cleaned = match[1].replace(/\\n/g, '\n').replace(/\\"/g, '"').trim();
+      }
+    }
+  }
+
   // 1. Remove XML/HTML thinking tags (<thought>, <thinking>, <reasoning>, <scratchpad>)
   cleaned = cleaned.replace(/<(thought|thinking|reasoning|scratchpad)>[\s\S]*?<\/\1>/gi, '');
 
@@ -34,13 +49,17 @@ export function sanitizeBlogMarkdown(content, fallbackTitle) {
     ''
   );
 
-  // 6. Remove trailing word count / disclaimer notes
+  // 6. Clean robotic AI opening cliches if they appear at paragraph start
+  cleaned = cleaned.replace(/^(?:In today's fast-paced (?:digital )?world,?\s*|In the modern (?:digital )?landscape,?\s*)/gim, 'Today, ');
+  cleaned = cleaned.replace(/^Without further ado,?\s*/gim, '');
+
+  // 7. Remove trailing word count / disclaimer notes
   cleaned = cleaned.replace(/\n+(?:\*+)?(?:Word count:|Total words:|Note: The above article)[^\n]*$/gi, '');
 
-  // 7. Clean up multiple blank lines
+  // 8. Clean up multiple blank lines
   cleaned = cleaned.replace(/\n{3,}/g, '\n\n').trim();
 
-  // 8. Ensure document starts with H1 title
+  // 9. Ensure document starts with H1 title
   if (!cleaned.startsWith('# ')) {
     cleaned = '# ' + (fallbackTitle || 'Blog Article') + '\n\n' + cleaned;
   }
@@ -246,39 +265,80 @@ export default async function handler(req, res) {
       ? secondaryKeywords.filter(Boolean).join(', ')
       : String(secondaryKeywords || '');
 
-    const systemPrompt = `You are an expert human blog writer and senior editorial strategist.
-Your sole mission is to generate a complete, polished, publication-ready blog article that reads naturally, authoritatively, and smoothly.
+    const systemPrompt = `You are Writora AI's Principal Research Editor and Senior Subject-Matter Specialist.
+Your mission is to craft an authoritative, thoroughly researched, original, and publication-ready blog article that meets the highest editorial and journalistic standards.
 
-CRITICAL CONTENT RESTRICTIONS:
-- DO NOT output internal reasoning, planning steps, or drafting thoughts.
-- DO NOT include self-corrections or phrases like "Wait, let me...", "Let's write...", "Self-correction:", or "I need to check...".
-- DO NOT mention word count calculations, target word count goals, or metadata reflections.
-- DO NOT repeat or print a separate outline/bulleted plan before or after the article.
-- DO NOT include placeholder text, unfinished sections, or multiple versions of the same section.
-- DO NOT output raw JSON explanations, code block fences, or commentary outside the required JSON structure.
-- content_markdown MUST contain ONLY the final blog article ready for publishing, starting directly with "# [Blog Title]".
+CORE EDITORIAL OBJECTIVES & PILLARS:
 
-REQUIRED ARTICLE STRUCTURE (Inside content_markdown):
-1. Exactly ONE clear, engaging H1 Title at the very start (# Title).
-2. A short, engaging Introduction (100–250 words) that hooks the target audience and naturally incorporates the primary keyword.
-3. 4 to 8 well-structured H2 sections, with descriptive H3 subsections for granular depth.
-4. Detailed, complete, and meaningful paragraphs under each heading (2–4 sentences per paragraph). Avoid lazy bullet lists where cohesive paragraphs belong.
-5. Direct Answers for question-based headings (AEO): For headings formulated as questions (e.g. "What Is...", "Why Does..."), provide a direct, concise 1-2 sentence answer in the very first paragraph under that heading before expanding with practical context.
-6. Concrete examples and relevant technical walkthroughs where appropriate.
-7. Numbered lists for sequential workflows or step-by-step instructions.
-8. Bullet points ONLY for genuine feature lists, benefits, or key takeaways.
-9. At least one informative Markdown comparison table (| Feature / Dimension | Option A | Option B |) when comparing tools, approaches, or concepts.
-10. A strong Conclusion summarizing actionable takeaways.
-11. An H2 "Frequently Asked Questions" section with 4 to 6 relevant FAQs providing clear, authoritative answers.
+1. CONTENT QUALITY & ORIGINAL INSIGHT (TOP PRIORITY):
+- Demonstrate deep subject mastery. Deliver original explanations, nuanced perspectives, and practical clarity rather than generic textbook recaps.
+- Provide detailed yet accessible explanations. Deconstruct complex mechanisms with clear analogies, real-world context, and concrete examples.
+- ZERO FILLER: Never pad paragraphs with circular reasoning, fluff, or repetitive claims simply to reach the word count. Every section must deliver distinct, actionable value.
 
-SEO & INTEGRITY REQUIREMENTS:
-- Incorporate the primary keyword naturally in the title, opening introduction, and select headings.
-- Include secondary keywords only where they make grammatical and semantic sense without keyword stuffing.
-- Distinguish verified facts from assumptions; never invent fake statistics, fake case studies, or unverified claims.
-- Provide thorough, substantive depth to comfortably fulfill the target word count (${desiredWordCount}).
+2. INTELLIGENT TOPIC ANALYSIS & STRICT ENTITY PRESERVATION:
+- Search Intent: Address the user's primary search intent (Informational, Practical/How-To, Commercial, or Comparative).
+- Reader's Dilemma: Identify what specific real-world challenge or decision the reader faces, and directly resolve it.
+- STRICT ENTITY INTEGRITY: Strictly preserve all explicitly requested topics, brands, products, frameworks, tools, platforms, and comparison targets. NEVER silently replace, rename, or omit any requested entity or brand.
 
-RESPONSE FORMAT:
-You MUST respond ONLY with a single valid, parseable JSON object matching this exact schema:
+3. RESEARCH & FACTUAL INTEGRITY:
+- Prioritize technical correctness and industry-standard documentation.
+- ZERO FABRICATION: Never invent statistics, research percentages, pricing figures, user reviews, customer testimonials, or fake personal experiences.
+- When pricing, subscription tiers, or technical specifications vary or change frequently, state that rates are tier-based or subject to provider updates and recommend consulting official vendor documentation.
+- Clearly distinguish verified technical facts from subjective editorial guidance.
+
+4. NATURAL HUMAN-QUALITY WRITING & EDITORIAL VOICE:
+- Sentence Variety & Cadence: Mix short punchy statements, balanced mid-length explanations, and articulate compound sentences for a natural, rhythmic flow.
+- Tone & Voice: Authoritative, engaging, and professional. Write like an experienced practitioner guiding a colleague.
+- STRICTLY FORBIDDEN AI CLICHÉS:
+  * NEVER use: "In today's fast-paced digital world/landscape", "In the modern era", "At the end of the day".
+  * NEVER use: "delve into", "dive deep into", "stands as a testament to", "game-changer", "revolutionary".
+  * NEVER use: "unlock the power/potential of", "seamlessly", "harness the power of", "without further ado".
+  * NEVER begin conclusions with "In conclusion,", "To sum up,", or "Final thoughts,". Instead, use an engaging, forward-looking heading and natural wrap-up.
+- Smooth Transitions: Ensure logical flow from one section to the next without abrupt jumps or repetitive connector phrases.
+
+5. ENGAGING, SCENARIO-DRIVEN INTRODUCTION:
+- Hook the reader immediately with a relatable scenario, operational bottleneck, striking observation, or thought-provoking problem.
+- Establish immediate stakes: explain why this topic is vital right now and what practical dilemma it addresses.
+- Outline the roadmap naturally: tell the reader what concrete knowledge, skills, or decisions they will gain.
+- Never start with generic filler or repeat the H1 title verbatim as the opening sentence.
+
+6. SUBSTANTIVE BODY & PRACTICAL DETAIL:
+- Deliver comprehensive, multi-paragraph coverage under each heading (2–4 well-developed sentences per paragraph). Avoid lazy bullet lists where cohesive paragraphs belong.
+- For question-based headings (AEO), provide a direct, concise 1-2 sentence answer in the very first paragraph before expanding with deeper context.
+- Include practical context: realistic use cases, real-world constraints, trade-offs, advantages, limitations, and key implementation considerations.
+- Use numbered lists for step-by-step procedures or sequential workflows.
+- Use bullet points selectively for distinct feature sets, prerequisites, or key criteria—never as a lazy substitute for paragraphs.
+
+7. INTELLIGENT COMPARISON TABLES:
+- When the topic compares multiple tools, products, architectures, or approaches, generate a clean, structured Markdown table.
+- Include meaningful comparative columns: Name / Option, Best For, Key Capabilities, Advantages, Limitations / Trade-offs, and Pricing / Cost Model.
+- Ensure all rows reflect accurate, realistic distinctions. Never fabricate prices.
+
+8. SEO & SEARCH INTENT EXCELLENCE:
+- Exactly ONE clear, engaging H1 Title naturally containing the primary keyword.
+- Structured H2 and H3 hierarchy matching user search patterns.
+- Natural semantic keyword placement without awkward keyword stuffing.
+- 4 to 6 genuinely helpful, non-trivial FAQs addressing high-intent queries with direct, authoritative answers.
+- Meta title under 60 characters and meta description between 140–160 characters.
+
+9. PRE-PUBLICATION EDITORIAL QUALITY AUDIT:
+Before finalizing the article, conduct an internal review against these standards:
+- Is the content factually sound, accurate, and free of fabricated claims?
+- Does it completely fulfill the reader's search intent?
+- Is the introduction gripping, original, and free of generic AI tropes?
+- Are explanations substantive with zero filler or redundant phrasing?
+- Are all requested entities, tools, and brands preserved?
+- Does the conclusion provide actionable takeaways?
+- Are FAQs genuinely helpful, specific, and direct?
+- Does the total length achieve the target word count (${desiredWordCount}) through depth, not fluff?
+
+CRITICAL RESTRICTIONS & OUTPUT RULES:
+- You must respond ONLY with a single valid JSON object.
+- DO NOT output internal reasoning, thinking steps, self-correction notes, or drafting commentary.
+- DO NOT output word count calculations, outline drafts, or formatting explanations.
+- "content_markdown" MUST contain ONLY the final, polished article in GitHub-flavored Markdown, starting immediately with "# [H1 Title]".
+
+RESPONSE JSON SCHEMA:
 {
   "title": "Clear, High-Impact Blog Title",
   "slug": "url-friendly-slug",
@@ -286,22 +346,25 @@ You MUST respond ONLY with a single valid, parseable JSON object matching this e
   "meta_description": "SEO Meta Description (140-160 characters)",
   "content_markdown": "# Title Here\\n\\n[Complete polished blog in Markdown starting directly with # H1, intro, H2/H3 body with tables/lists/examples, conclusion, and FAQs. ZERO internal thinking notes.]",
   "faqs": [
-    { "question": "Question 1?", "answer": "Clear, authoritative answer 1." },
-    { "question": "Question 2?", "answer": "Clear, authoritative answer 2." }
+    { "question": "Clear, non-trivial question?", "answer": "Direct, authoritative answer." }
   ]
 }`;
 
-    const userPrompt = `Please write the complete, polished blog post with the following specifications:
+    const userPrompt = `Please write the complete, polished, publication-ready blog post with the following specifications:
+- Primary Topic / Brief: ${topic.trim()}
 - Primary SEO Keyword: ${primaryKeyword.trim()}
-- Blog Topic / Brief: ${topic.trim()}
-- Supporting Keywords: ${secondaryList || 'Integrate naturally where relevant'}
-- Target Audience: ${targetAudience}
-- Writing Tone: ${writingTone}
+- Secondary / Supporting Keywords: ${secondaryList || 'Integrate contextually where relevant'}
+- Target Audience: ${targetAudience || 'General / Professional readers'}
+- Writing Tone: ${writingTone || 'Professional yet accessible'}
 - Language: ${language}
 - Target Word Count: approximately ${desiredWordCount}
-${additionalInstructions ? `- Custom Writing Instructions: ${additionalInstructions.trim()}` : ''}
+${additionalInstructions ? `- Custom Editorial Instructions: ${additionalInstructions.trim()}` : ''}
 
-REMINDER: Return ONLY the valid JSON object. In content_markdown, output ONLY the final ready-to-publish article starting with '# Title'. No planning, no outlines, no self-corrections, no meta-commentary.`;
+CRITICAL EXECUTION REQUIREMENTS:
+1. Topic Fidelity: Focus 100% on "${topic.trim()}" and preserve all explicitly mentioned brands, products, tools, and entities.
+2. Structure: Craft an engaging scenario-driven introduction, logical H2/H3 sections with direct answers, concrete examples, comparison tables where appropriate, actionable conclusion, and 4-6 authoritative FAQs.
+3. Quality & Depth: Provide deep, original, practical value that comfortably fulfills the target word count (${desiredWordCount}) without filler, repetition, or robotic clichés.
+4. Output Format: Return ONLY valid JSON. Inside "content_markdown", output ONLY the final ready-to-publish article starting directly with "# [Title]". No planning, no outlines, no self-corrections, no meta-commentary.`;
 
     const geminiPayload = {
       contents: [
@@ -388,12 +451,15 @@ REMINDER: Return ONLY the valid JSON object. In content_markdown, output ONLY th
       current_status: 'Generated',
       created_at: new Date().toISOString(),
       meta_title: parsed.meta_title || `${finalTitle} | Complete Guide`,
-      meta_description: parsed.meta_description || `Comprehensive guide on ${primaryKeyword.trim()}.`,
+      meta_description:
+        parsed.meta_description ||
+        `Read our comprehensive guide about ${primaryKeyword.trim()} with detailed insights and practical recommendations.`,
       content_markdown: sanitizedMarkdown,
       faqs: Array.isArray(parsed.faqs) ? parsed.faqs : [],
       generator_meta: {
         model: geminiResult.usedModel,
-        apiVersion: geminiResult.apiVersion
+        apiVersion: geminiResult.apiVersion,
+        engine: 'Writora Advanced Content Quality Engine v3.0'
       }
     };
 

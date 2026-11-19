@@ -1,7 +1,22 @@
 export function sanitizeBlogMarkdown(content, fallbackTitle) {
-  if (!content || typeof content !== 'string') return '# ' + fallbackTitle + '\n\n';
+  if (!content || typeof content !== 'string') return '# ' + (fallbackTitle || 'Blog Article') + '\n\n';
 
   let cleaned = content.trim();
+
+  // Handle case where raw JSON string was passed directly
+  if (cleaned.startsWith('{') && (cleaned.includes('"content_markdown"') || cleaned.includes('"title"'))) {
+    try {
+      const parsed = JSON.parse(cleaned);
+      if (parsed.content_markdown) {
+        cleaned = parsed.content_markdown.trim();
+      }
+    } catch {
+      const match = cleaned.match(/"content_markdown"\s*:\s*"([\s\S]*?)"(?:\s*,|\s*\})/);
+      if (match) {
+        cleaned = match[1].replace(/\\n/g, '\n').replace(/\\"/g, '"').trim();
+      }
+    }
+  }
 
   // 1. Remove XML/HTML thinking tags (<thought>, <thinking>, <reasoning>, <scratchpad>)
   cleaned = cleaned.replace(/<(thought|thinking|reasoning|scratchpad)>[\s\S]*?<\/\1>/gi, '');
@@ -21,15 +36,19 @@ export function sanitizeBlogMarkdown(content, fallbackTitle) {
   // 5. Remove meta lines like Self-correction, Word count calculation, Drafting notes
   cleaned = cleaned.replace(/^(\*+)?(?:Self-correction|Wait,\s*I\s*need|Let's\s*write|Word\s*count\s*(?:check|calc|goal)|Drafting\s*notes?|Internal\s*plan|Planning\s*notes?)[:\s][^\n]*$/gim, '');
 
-  // 6. Remove trailing word count / disclaimer notes
+  // 6. Clean robotic AI opening cliches if they appear at paragraph start
+  cleaned = cleaned.replace(/^(?:In today's fast-paced (?:digital )?world,?\s*|In the modern (?:digital )?landscape,?\s*)/gim, 'Today, ');
+  cleaned = cleaned.replace(/^Without further ado,?\s*/gim, '');
+
+  // 7. Remove trailing word count / disclaimer notes
   cleaned = cleaned.replace(/\n+(?:\*+)?(?:Word count:|Total words:|Note: The above article)[^\n]*$/gi, '');
 
-  // 7. Clean up multiple blank lines
+  // 8. Clean up multiple blank lines
   cleaned = cleaned.replace(/\n{3,}/g, '\n\n').trim();
 
-  // 8. Ensure document starts with H1 title
+  // 9. Ensure document starts with H1 title
   if (!cleaned.startsWith('# ')) {
-    cleaned = '# ' + fallbackTitle + '\n\n' + cleaned;
+    cleaned = '# ' + (fallbackTitle || 'Blog Article') + '\n\n' + cleaned;
   }
 
   return cleaned;

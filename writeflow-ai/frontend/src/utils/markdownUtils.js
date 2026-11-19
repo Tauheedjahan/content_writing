@@ -51,13 +51,17 @@ export function sanitizeBlogMarkdown(content, fallbackTitle = 'Blog Post') {
   // 5. Remove meta lines like Self-correction, Word count calculation, Drafting notes
   cleaned = cleaned.replace(/^(\*+)?(?:Self-correction|Wait,\s*I\s*need|Let's\s*write|Word\s*count\s*(?:check|calc|goal)|Drafting\s*notes?|Internal\s*plan|Planning\s*notes?)[:\s][^\n]*$/gim, '');
 
-  // 6. Remove trailing word count / disclaimer notes
+  // 6. Clean robotic AI opening cliches if they appear at paragraph start
+  cleaned = cleaned.replace(/^(?:In today's fast-paced (?:digital )?world,?\s*|In the modern (?:digital )?landscape,?\s*)/gim, 'Today, ');
+  cleaned = cleaned.replace(/^Without further ado,?\s*/gim, '');
+
+  // 7. Remove trailing word count / disclaimer notes
   cleaned = cleaned.replace(/\n+(?:\*+)?(?:Word count:|Total words:|Note: The above article)[^\n]*$/gi, '');
 
-  // 7. Clean up multiple blank lines
+  // 8. Clean up multiple blank lines
   cleaned = cleaned.replace(/\n{3,}/g, '\n\n').trim();
 
-  // 8. Ensure document starts with H1 title if fallbackTitle is provided
+  // 9. Ensure document starts with H1 title if fallbackTitle is provided
   if (fallbackTitle && !cleaned.startsWith('# ')) {
     cleaned = '# ' + fallbackTitle + '\n\n' + cleaned;
   }
