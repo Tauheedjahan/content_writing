@@ -8,7 +8,15 @@ import { v4 as uuidv4 } from 'uuid';
  */
 export const generateGeminiBlogController = async (req, res) => {
   try {
-    const payload = req.body;
+    const payload = req.body || {};
+    if (payload.mode === 'outline') {
+      const outline = await geminiService.generateOutline(payload);
+      return res.status(200).json({
+        success: true,
+        data: outline
+      });
+    }
+
     const blog = await geminiService.generateBlog(payload);
     return res.status(200).json({
       success: true,

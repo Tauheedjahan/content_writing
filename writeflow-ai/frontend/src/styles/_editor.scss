@@ -401,29 +401,58 @@
     border: 1px solid $border-light;
   }
 
+  .table-responsive-wrapper {
+    width: 100%;
+    overflow-x: auto;
+    margin: 1.75rem 0;
+    border-radius: 8px;
+    border: 1px solid #E8DFD5;
+    background: #FFFFFF;
+    box-shadow: 0 2px 8px rgba(35, 27, 23, 0.04);
+  }
+
   table {
     border-collapse: collapse;
     width: 100%;
     margin: 1.5rem 0;
-    border-radius: $radius-sm;
-    border: 1px solid $border-color;
+    border-radius: 8px;
+    overflow: hidden;
+    border: 1px solid #E8DFD5;
+    font-size: 0.9rem;
+    line-height: 1.5;
 
     th, td {
-      border: 1px solid $border-color;
-      padding: 0.625rem 0.875rem;
+      border: 1px solid #E8DFD5;
+      padding: 0.75rem 1rem;
       text-align: left;
-      font-size: 0.875rem;
-      vertical-align: top;
+      vertical-align: middle;
     }
 
-    th {
-      background-color: $bg-subtle;
+    thead th, th {
+      background-color: #231B17 !important; // Distinct dark header
       font-weight: 700;
-      color: $text-primary;
+      color: #FFFFFF !important; // High-contrast white text
+      letter-spacing: 0.02em;
+      border-color: #382D26;
+      font-size: 0.825rem;
+      text-transform: uppercase;
     }
 
-    tr:nth-child(even) {
-      background-color: #FDFBF8;
+    tbody tr, tr {
+      background-color: #FFFFFF;
+      transition: background-color 0.1s ease;
+
+      &:nth-child(even) {
+        background-color: #FDFBF8;
+      }
+
+      &:hover {
+        background-color: #F9F5F0;
+      }
+
+      td {
+        color: #2D241E;
+      }
     }
   }
 

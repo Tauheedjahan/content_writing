@@ -60,7 +60,11 @@ export function sanitizeBlogMarkdown(content, fallbackTitle = 'Blog Post') {
 export function markdownToHtml(markdown) {
   if (!markdown || typeof markdown !== 'string') return '';
   const sanitized = sanitizeBlogMarkdown(markdown);
-  return marked.parse(sanitized);
+  const rawHtml = marked.parse(sanitized);
+  // Wrap tables in responsive horizontal scrolling containers for mobile and desktop
+  return rawHtml
+    .replace(/<table>/g, '<div class="table-responsive-wrapper"><table>')
+    .replace(/<\/table>/g, '</table></div>');
 }
 
 /**

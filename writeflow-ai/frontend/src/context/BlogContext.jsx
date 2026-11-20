@@ -88,10 +88,16 @@ export const BlogProvider = ({ children }) => {
         secondaryKeywords: formData.secondaryKeywords || formData.additionalKeywords || [],
         topic: formData.topic,
         targetAudience: formData.targetAudience || 'General Readers',
+        searchIntent: formData.searchIntent || 'Informational',
         writingTone: formData.writingTone || 'Conversational',
         language: formData.language || 'English',
         desiredWordCount: formData.desiredWordCount || '1200 words',
-        additionalInstructions: formData.additionalInstructions || ''
+        brandName: formData.brandName || '',
+        callToAction: formData.callToAction || '',
+        seoSettings: formData.seoSettings || {},
+        additionalInstructions: formData.additionalInstructions || '',
+        approvedOutline: formData.approvedOutline || null,
+        mode: formData.mode || 'full'
       };
 
       // Candidate endpoints to handle direct backend calls, legacy routes, and reverse proxy
@@ -174,6 +180,63 @@ export const BlogProvider = ({ children }) => {
     }
   }, [showToast]);
 
+  // Stage 1: Generate Strategic Topic Outline
+  const generateOutline = useCallback(async (formData) => {
+    const payload = {
+      primaryKeyword: formData.primaryKeyword,
+      secondaryKeywords: formData.secondaryKeywords || formData.additionalKeywords || [],
+      topic: formData.topic,
+      targetAudience: formData.targetAudience || 'General Readers',
+      searchIntent: formData.searchIntent || 'Informational',
+      writingTone: formData.writingTone || 'Conversational',
+      language: formData.language || 'English',
+      desiredWordCount: formData.desiredWordCount || '1200 words',
+      brandName: formData.brandName || '',
+      callToAction: formData.callToAction || '',
+      seoSettings: formData.seoSettings || {},
+      additionalInstructions: formData.additionalInstructions || '',
+      mode: 'outline'
+    };
+
+    const isLocal =
+      typeof window !== 'undefined' &&
+      (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+
+    const candidateEndpoints = isLocal
+      ? ['/api/generate-blog', '/api/generate-outline', '/api/blog/generate']
+      : [
+          `${BACKEND_API_BASE}/api/generate-blog`,
+          `${BACKEND_API_BASE}/api/generate-outline`,
+          '/api/generate-blog',
+          '/api/generate-outline'
+        ];
+
+    let lastErrorMessage = null;
+    for (const endpoint of candidateEndpoints) {
+      try {
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+
+        if (res.ok) {
+          const result = await res.json();
+          return result.data || result;
+        }
+
+        if (res.status === 404) continue;
+        const errBody = await res.json().catch(() => ({}));
+        lastErrorMessage = errBody.message || errBody.error || `HTTP ${res.status}`;
+        break;
+      } catch (err) {
+        lastErrorMessage = err.message;
+      }
+    }
+
+    throw new Error(lastErrorMessage || 'Failed to generate strategic outline.');
+  }, []);
+
   // Update existing blog
   const updateBlog = useCallback((id, updatedFields) => {
     setBlogs((prev) =>
@@ -225,6 +288,7 @@ export const BlogProvider = ({ children }) => {
         selectTemplate,
         clearActiveTemplate,
         generateBlog,
+        generateOutline,
         updateBlog,
         deleteBlog,
         getBlogById,

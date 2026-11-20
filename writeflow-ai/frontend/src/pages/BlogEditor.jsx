@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -15,15 +15,22 @@ import {
   Share2,
   Trash2,
   Eye,
-  CheckCircle2
+  CheckCircle2,
+  Table,
+  Link2,
+  ExternalLink,
+  HelpCircle,
+  Target
 } from 'lucide-react';
 import { useBlog } from '../context/BlogContext';
 import { markdownToHtml } from '../utils/markdownUtils';
+import { exportTableToPng } from '../utils/tableExportUtils';
 
 const BlogEditor = () => {
   const { id } = useParams();
   const navigate = useNavigate();
   const { blogs, currentBlog, setCurrentBlog, updateBlog, deleteBlog, showToast } = useBlog();
+  const articleRef = useRef(null);
 
   // Find active blog by id from URL or fallback to currentBlog or first blog
   const activeBlog = (id ? blogs.find((b) => b.id === id) : currentBlog) || blogs[0] || null;
@@ -33,6 +40,7 @@ const BlogEditor = () => {
   const [editableTitle, setEditableTitle] = useState('');
   const [editableContent, setEditableContent] = useState('');
   const [copied, setCopied] = useState(false);
+  const [copiedSnippet, setCopiedSnippet] = useState(false);
   const [showSerpPreview, setShowSerpPreview] = useState(true);
 
   // Sync state when activeBlog changes
@@ -45,6 +53,38 @@ const BlogEditor = () => {
       }
     }
   }, [activeBlog, currentBlog, setCurrentBlog]);
+
+  // Attach interactive "Export Table as PNG" button to rendered tables in DOM
+  useEffect(() => {
+    if (articleRef.current && !isEditing) {
+      const wrappers = articleRef.current.querySelectorAll('.table-responsive-wrapper');
+      wrappers.forEach((wrapper, idx) => {
+        if (!wrapper.querySelector('.table-png-export-btn')) {
+          const btn = document.createElement('button');
+          btn.className = 'table-png-export-btn';
+          btn.type = 'button';
+          btn.innerHTML = '📸 Export Table as PNG';
+          btn.style.cssText =
+            'display: inline-flex; align-items: center; gap: 5px; font-size: 0.74rem; font-weight: 600; padding: 4px 10px; margin-bottom: 8px; background: #231B17; color: #FFFFFF; border: none; border-radius: 4px; cursor: pointer; transition: opacity 0.15s; box-shadow: 0 1px 3px rgba(0,0,0,0.12);';
+          btn.onmouseover = () => {
+            btn.style.opacity = '0.85';
+          };
+          btn.onmouseout = () => {
+            btn.style.opacity = '1';
+          };
+          btn.onclick = (e) => {
+            e.preventDefault();
+            const tbl = wrapper.querySelector('table');
+            if (tbl) {
+              exportTableToPng(tbl, `${activeBlog?.slug || 'table'}-comparison-${idx + 1}`);
+              if (showToast) showToast('Table exported as high-resolution PNG image!', 'success');
+            }
+          };
+          wrapper.insertBefore(btn, wrapper.firstChild);
+        }
+      });
+    }
+  }, [activeBlog?.content_markdown, isEditing, showToast]);
 
   if (!activeBlog) {
     return (
@@ -63,11 +103,19 @@ const BlogEditor = () => {
     );
   }
 
-  // Derive counts
+  // Derive counts & word count target analysis
   const currentWordCount = (isEditing ? editableContent : activeBlog.content_markdown || '')
     .split(/\s+/)
     .filter(Boolean).length;
   const readTimeMin = Math.ceil(currentWordCount / 200) || 1;
+
+  // Calculate target comparison
+  const desiredWordsMatch = String(activeBlog.desired_word_count || '').match(/\d+/);
+  const targetWords = desiredWordsMatch ? parseInt(desiredWordsMatch[0], 10) : 1200;
+  const ratio = Math.round((currentWordCount / targetWords) * 100);
+  const isWithinTolerance = ratio >= 85 && ratio <= 125;
+
+  const hasTables = (activeBlog.content_markdown || '').includes('|---');
 
   // 1. Copy Blog Function
   const handleCopyBlog = () => {
@@ -80,7 +128,7 @@ const BlogEditor = () => {
 
   // 2. Download as TXT Function
   const handleDownloadTxt = () => {
-    const textContent = `${editableTitle || activeBlog.title}\n\nPrimary Keyword: ${activeBlog.primary_keyword}\nWord Count: ${currentWordCount}\n\n${editableContent || activeBlog.content_markdown}`;
+    const textContent = `${editableTitle || activeBlog.title}\n\nPrimary Keyword: ${activeBlog.primary_keyword}\nTarget: ${activeBlog.desired_word_count || '1200 words'}\nActual Words: ${currentWordCount}\n\n${editableContent || activeBlog.content_markdown}`;
     const blob = new Blob([textContent], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -104,7 +152,20 @@ const BlogEditor = () => {
     showToast('Blog downloaded as Markdown (.md) with tables intact!', 'success');
   };
 
-  // 4. Save Edited Content
+  // 4. Export Table as PNG (from toolbar button)
+  const handleExportFirstTable = () => {
+    if (articleRef.current) {
+      const table = articleRef.current.querySelector('table');
+      if (table) {
+        exportTableToPng(table, `${activeBlog.slug || 'table'}-comparison`);
+        showToast('Table exported as high-resolution PNG image!', 'success');
+      } else {
+        showToast('No table found in this article to export.', 'info');
+      }
+    }
+  };
+
+  // 5. Save Edited Content
   const handleSaveEdit = () => {
     updateBlog(activeBlog.id, {
       title: editableTitle,
@@ -113,13 +174,24 @@ const BlogEditor = () => {
       current_status: 'Ready'
     });
     setIsEditing(false);
+    showToast('Changes saved successfully!', 'success');
   };
 
-  // 5. Delete Blog
+  // 6. Delete Blog
   const handleDeleteThisBlog = () => {
     if (window.confirm(`Are you sure you want to delete "${activeBlog.title}"?`)) {
       deleteBlog(activeBlog.id);
       navigate('/');
+    }
+  };
+
+  // 7. Copy Quick Answer Snippet
+  const handleCopyQuickAnswer = () => {
+    if (activeBlog.quick_answer) {
+      navigator.clipboard.writeText(activeBlog.quick_answer);
+      setCopiedSnippet(true);
+      showToast('Quick Answer snippet copied to clipboard!', 'success');
+      setTimeout(() => setCopiedSnippet(false), 2000);
     }
   };
 
@@ -168,7 +240,7 @@ const BlogEditor = () => {
             title="Download plain text file"
           >
             <Download size={14} />
-            <span>Download as TXT</span>
+            <span>Download TXT</span>
           </button>
 
           {/* Download as Markdown (.md) */}
@@ -181,6 +253,20 @@ const BlogEditor = () => {
             <Download size={14} />
             <span>Download MD</span>
           </button>
+
+          {/* Optional Table PNG Export Toolbar Button */}
+          {hasTables && (
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={handleExportFirstTable}
+              title="Export primary comparison table as high-resolution PNG image"
+              style={{ display: 'flex', alignItems: 'center', gap: '5px' }}
+            >
+              <Table size={14} color="#9D4221" />
+              <span>Export Table PNG</span>
+            </button>
+          )}
 
           {/* Edit Content Toggle */}
           {isEditing ? (
@@ -216,12 +302,12 @@ const BlogEditor = () => {
         </div>
       </div>
 
-      {/* Metrics Banner */}
+      {/* Enhanced Metrics & Word Count Control Banner */}
       <div
         className="card"
         style={{
           marginBottom: '1.75rem',
-          padding: '1rem 1.5rem',
+          padding: '1.25rem 1.5rem',
           background: '#FDFBF7',
           border: '1px solid #E8DFD5'
         }}
@@ -229,53 +315,131 @@ const BlogEditor = () => {
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))',
             gap: '1.25rem',
             alignItems: 'center'
           }}
         >
+          {/* Actual vs Target Word Count */}
           <div>
-            <div style={{ fontSize: '0.725rem', fontWeight: 600, color: '#786B63', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-              Word Count
+            <div
+              style={{
+                fontSize: '0.725rem',
+                fontWeight: 600,
+                color: '#786B63',
+                textTransform: 'uppercase',
+                letterSpacing: '0.04em'
+              }}
+            >
+              Generated Word Count
             </div>
-            <div style={{ fontSize: '1.35rem', fontWeight: 700, color: '#231B17', fontFamily: 'JetBrains Mono, monospace' }}>
+            <div
+              style={{
+                fontSize: '1.35rem',
+                fontWeight: 700,
+                color: '#231B17',
+                fontFamily: 'JetBrains Mono, monospace',
+                marginTop: '2px'
+              }}
+            >
               {currentWordCount.toLocaleString()} words
             </div>
-          </div>
-
-          <div>
-            <div style={{ fontSize: '0.725rem', fontWeight: 600, color: '#786B63', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-              Estimated Read Time
-            </div>
-            <div style={{ fontSize: '1.15rem', fontWeight: 700, color: '#8A4B29', display: 'flex', alignItems: 'center', gap: '5px' }}>
-              <Clock size={16} />
-              <span>~{readTimeMin} min read</span>
-            </div>
-          </div>
-
-          <div>
-            <div style={{ fontSize: '0.725rem', fontWeight: 600, color: '#786B63', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-              Primary Keyword
-            </div>
-            <div style={{ marginTop: '3px' }}>
-              <span className="badge badge-primary">
-                {activeBlog.primary_keyword}
+            <div style={{ fontSize: '0.725rem', marginTop: '3px', display: 'flex', alignItems: 'center', gap: '4px' }}>
+              <span style={{ color: '#786B63' }}>Target: {activeBlog.desired_word_count || '1200 words'}</span>
+              <span
+                style={{
+                  fontSize: '0.675rem',
+                  fontWeight: 600,
+                  padding: '1px 5px',
+                  borderRadius: '3px',
+                  background: isWithinTolerance ? '#DCFCE7' : '#FEF3C7',
+                  color: isWithinTolerance ? '#166534' : '#92400E'
+                }}
+              >
+                {ratio}% of target
               </span>
             </div>
           </div>
 
+          {/* Estimated Read Time */}
           <div>
-            <div style={{ fontSize: '0.725rem', fontWeight: 600, color: '#786B63', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+            <div
+              style={{
+                fontSize: '0.725rem',
+                fontWeight: 600,
+                color: '#786B63',
+                textTransform: 'uppercase',
+                letterSpacing: '0.04em'
+              }}
+            >
+              Estimated Read Time
+            </div>
+            <div
+              style={{
+                fontSize: '1.15rem',
+                fontWeight: 700,
+                color: '#8A4B29',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '5px',
+                marginTop: '4px'
+              }}
+            >
+              <Clock size={16} />
+              <span>~{readTimeMin} min read</span>
+            </div>
+            <div style={{ fontSize: '0.725rem', color: '#786B63', marginTop: '3px' }}>
+              Standard 200 wpm reading pace
+            </div>
+          </div>
+
+          {/* Primary Keyword & Search Intent */}
+          <div>
+            <div
+              style={{
+                fontSize: '0.725rem',
+                fontWeight: 600,
+                color: '#786B63',
+                textTransform: 'uppercase',
+                letterSpacing: '0.04em'
+              }}
+            >
+              SEO Target &amp; Intent
+            </div>
+            <div style={{ marginTop: '4px', display: 'flex', flexWrap: 'wrap', gap: '4px' }}>
+              <span className="badge badge-primary">{activeBlog.primary_keyword}</span>
+              {activeBlog.search_intent && (
+                <span className="badge badge-secondary">{activeBlog.search_intent}</span>
+              )}
+            </div>
+          </div>
+
+          {/* Tone & Brand */}
+          <div>
+            <div
+              style={{
+                fontSize: '0.725rem',
+                fontWeight: 600,
+                color: '#786B63',
+                textTransform: 'uppercase',
+                letterSpacing: '0.04em'
+              }}
+            >
               Tone &amp; Audience
             </div>
-            <div style={{ fontSize: '0.825rem', fontWeight: 600, color: '#483D36', marginTop: '3px' }}>
+            <div style={{ fontSize: '0.825rem', fontWeight: 600, color: '#483D36', marginTop: '4px' }}>
               {activeBlog.writing_tone || 'Conversational'} • {activeBlog.target_audience || 'General'}
             </div>
+            {activeBlog.brand_name && (
+              <div style={{ fontSize: '0.725rem', color: '#9D4221', marginTop: '2px', fontWeight: 500 }}>
+                Brand: {activeBlog.brand_name}
+              </div>
+            )}
           </div>
         </div>
       </div>
 
-      {/* Collapsible SERP Google Search Snippet Preview */}
+      {/* Enhanced SERP Google Search Snippet & Advanced Strategy Preview */}
       <div
         className="card"
         style={{
@@ -295,35 +459,171 @@ const BlogEditor = () => {
           }}
           onClick={() => setShowSerpPreview(!showSerpPreview)}
         >
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.85rem', fontWeight: 700, color: '#231B17' }}>
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '6px',
+              fontSize: '0.85rem',
+              fontWeight: 700,
+              color: '#231B17'
+            }}
+          >
             <Search size={15} color="#9D4221" />
-            <span>SERP Meta Snippet Preview</span>
+            <span>SERP Meta &amp; Content Architecture Preview</span>
           </div>
           <span style={{ fontSize: '0.75rem', color: '#9D4221', fontWeight: 600 }}>
-            {showSerpPreview ? 'Hide Snippet' : 'Show Snippet'}
+            {showSerpPreview ? 'Hide Details' : 'Show Details'}
           </span>
         </div>
 
         {showSerpPreview && (
-          <div
-            style={{
-              background: '#FAF7F2',
-              padding: '1rem',
-              borderRadius: '8px',
-              border: '1px solid #E8DFD5'
-            }}
-          >
-            <div style={{ fontSize: '0.8rem', color: '#483D36', display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '2px' }}>
-              <Globe size={13} color="#786B63" />
-              <span>https://writeflow.ai/blog/{activeBlog.slug || 'article'}</span>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
+            {/* SERP Search Preview Box */}
+            <div
+              style={{
+                background: '#FAF7F2',
+                padding: '1rem',
+                borderRadius: '8px',
+                border: '1px solid #E8DFD5'
+              }}
+            >
+              <div
+                style={{
+                  fontSize: '0.8rem',
+                  color: '#483D36',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  marginBottom: '2px'
+                }}
+              >
+                <Globe size={13} color="#786B63" />
+                <span>https://writeflow.ai/blog/{activeBlog.slug || 'article'}</span>
+              </div>
+              <div
+                style={{
+                  fontSize: '1.1rem',
+                  fontWeight: 600,
+                  color: '#1A0DAB',
+                  marginBottom: '4px',
+                  lineHeight: 1.3
+                }}
+              >
+                {activeBlog.meta_title || activeBlog.title}
+              </div>
+              <div style={{ fontSize: '0.825rem', color: '#4D5156', lineHeight: 1.45 }}>
+                {activeBlog.meta_description ||
+                  `Complete guide explaining ${activeBlog.primary_keyword}. Includes comparative analysis, step-by-step instructions, and key FAQs.`}
+              </div>
             </div>
-            <div style={{ fontSize: '1.1rem', fontWeight: 600, color: '#1A0DAB', marginBottom: '4px', lineHeight: 1.3 }}>
-              {activeBlog.meta_title || activeBlog.title}
-            </div>
-            <div style={{ fontSize: '0.825rem', color: '#4D5156', lineHeight: 1.45 }}>
-              {activeBlog.meta_description ||
-                `Complete guide explaining ${activeBlog.primary_keyword}. Includes comparative analysis, step-by-step instructions, and key FAQs.`}
-            </div>
+
+            {/* Quick Answer / Featured Snippet Box (if available) */}
+            {activeBlog.quick_answer && (
+              <div
+                style={{
+                  background: '#F0FDF4',
+                  border: '1px solid #BBF7D0',
+                  borderRadius: '8px',
+                  padding: '0.9rem 1.1rem'
+                }}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    marginBottom: '4px'
+                  }}
+                >
+                  <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#166534', display: 'flex', alignItems: 'center', gap: '5px' }}>
+                    <Sparkles size={14} color="#166534" />
+                    <span>Featured Snippet / Quick Answer Box (Google Position Zero)</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleCopyQuickAnswer}
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      color: '#166534',
+                      fontSize: '0.75rem',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '4px'
+                    }}
+                  >
+                    {copiedSnippet ? <Check size={12} /> : <Copy size={12} />}
+                    <span>{copiedSnippet ? 'Copied' : 'Copy'}</span>
+                  </button>
+                </div>
+                <div style={{ fontSize: '0.84rem', color: '#14532D', lineHeight: 1.45 }}>
+                  {activeBlog.quick_answer}
+                </div>
+              </div>
+            )}
+
+            {/* Internal & External Link Suggestions (if available) */}
+            {((Array.isArray(activeBlog.internal_link_suggestions) && activeBlog.internal_link_suggestions.length > 0) ||
+              (Array.isArray(activeBlog.external_source_suggestions) && activeBlog.external_source_suggestions.length > 0)) && (
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
+                  gap: '0.85rem'
+                }}
+              >
+                {/* Internal Links */}
+                {Array.isArray(activeBlog.internal_link_suggestions) && activeBlog.internal_link_suggestions.length > 0 && (
+                  <div
+                    style={{
+                      padding: '0.85rem',
+                      background: '#FAF7F2',
+                      borderRadius: '8px',
+                      border: '1px solid #E8DFD5'
+                    }}
+                  >
+                    <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#231B17', display: 'flex', alignItems: 'center', gap: '5px', marginBottom: '6px' }}>
+                      <Link2 size={13} color="#9D4221" />
+                      <span>Internal Link Opportunities</span>
+                    </div>
+                    <ul style={{ margin: 0, paddingLeft: '1.1rem', fontSize: '0.78rem', color: '#483D36', lineHeight: 1.45 }}>
+                      {activeBlog.internal_link_suggestions.map((link, idx) => (
+                        <li key={idx}>
+                          <strong>"{link.anchor_text}":</strong> {link.suggested_topic}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {/* External Sources */}
+                {Array.isArray(activeBlog.external_source_suggestions) && activeBlog.external_source_suggestions.length > 0 && (
+                  <div
+                    style={{
+                      padding: '0.85rem',
+                      background: '#FAF7F2',
+                      borderRadius: '8px',
+                      border: '1px solid #E8DFD5'
+                    }}
+                  >
+                    <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#231B17', display: 'flex', alignItems: 'center', gap: '5px', marginBottom: '6px' }}>
+                      <ExternalLink size={13} color="#9D4221" />
+                      <span>Authoritative Reference Sources</span>
+                    </div>
+                    <ul style={{ margin: 0, paddingLeft: '1.1rem', fontSize: '0.78rem', color: '#483D36', lineHeight: 1.45 }}>
+                      {activeBlog.external_source_suggestions.map((src, idx) => (
+                        <li key={idx}>
+                          <strong>{src.source_name}:</strong> {src.reference_purpose}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -342,10 +642,17 @@ const BlogEditor = () => {
         {isEditing ? (
           /* Editable Mode */
           <div>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1.25rem', paddingBottom: '0.75rem', borderBottom: '1px solid #F2ECE4' }}>
-              <span className="badge badge-warning">
-                Editing Mode Active
-              </span>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                marginBottom: '1.25rem',
+                paddingBottom: '0.75rem',
+                borderBottom: '1px solid #F2ECE4'
+              }}
+            >
+              <span className="badge badge-warning">Editing Mode Active</span>
               <button
                 type="button"
                 className="btn btn-subtle btn-sm"
@@ -373,11 +680,22 @@ const BlogEditor = () => {
                 rows={28}
                 value={editableContent}
                 onChange={(e) => setEditableContent(e.target.value)}
-                style={{ fontFamily: 'JetBrains Mono, monospace', fontSize: '0.9rem', lineHeight: 1.6 }}
+                style={{
+                  fontFamily: 'JetBrains Mono, monospace',
+                  fontSize: '0.9rem',
+                  lineHeight: 1.6
+                }}
               />
             </div>
 
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.75rem', marginTop: '1rem' }}>
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'flex-end',
+                gap: '0.75rem',
+                marginTop: '1rem'
+              }}
+            >
               <button
                 type="button"
                 className="btn btn-secondary"
@@ -398,6 +716,7 @@ const BlogEditor = () => {
         ) : (
           /* Rendered Rich Reader Mode */
           <div
+            ref={articleRef}
             className="ProseMirror"
             dangerouslySetInnerHTML={{
               __html: markdownToHtml(activeBlog.content_markdown || '')
