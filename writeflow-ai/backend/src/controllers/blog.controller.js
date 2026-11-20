@@ -1,5 +1,6 @@
 import { aiService } from '../services/ai.service.js';
-import { geminiService, sanitizeBlogMarkdown, redactSensitiveInfo, formatUserFriendlyError } from '../services/gemini.service.js';
+import { geminiService, redactSensitiveInfo, formatUserFriendlyError } from '../services/gemini.service.js';
+import { sanitizeBlogMarkdown } from '../utils/sanitizer.js';
 import { v4 as uuidv4 } from 'uuid';
 
 // In-flight request tracker to prevent duplicate concurrent generation requests

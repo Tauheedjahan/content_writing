@@ -1,4 +1,5 @@
-import { geminiService, safeParseGeminiAuditJson } from '../services/gemini.service.js';
+import { geminiService } from '../services/gemini.service.js';
+import { safeParseGeminiAuditJson } from '../utils/auditParser.js';
 
 export const analyzeContentController = async (req, res, next) => {
   try {

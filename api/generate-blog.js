@@ -514,23 +514,23 @@ class ContentDeduplicator {
 }
 
 
-export function sanitizeBlogMarkdown(content, fallbackTitle, faqs = []) {
+function sanitizeBlogMarkdown(content, fallbackTitle, faqs = []) {
   return ContentDeduplicator.deduplicateContent(content, fallbackTitle, faqs);
 }
 
-export function formatFaqsMarkdown(faqsList) {
+function formatFaqsMarkdown(faqsList) {
   return ContentDeduplicator.formatFaqsFromArray(faqsList, 10);
 }
 
-export function enforceFaqAfterConclusion(content, faqs = []) {
+function enforceFaqAfterConclusion(content, faqs = []) {
   return ContentDeduplicator.enforceArticleStructure(content, '', faqs);
 }
 
-export function capFaqBlockQuestions(faqBlock, maxCount = 10) {
+function capFaqBlockQuestions(faqBlock, maxCount = 10) {
   return ContentDeduplicator.capFaqBlockQuestions(faqBlock, maxCount);
 }
 
-export function extractBriefConstraints(topic, instructions) {
+function extractBriefConstraints(topic, instructions) {
   const combined = `${topic || ''}\n${instructions || ''}`;
   let targetCount = null;
   const countMatch = combined.match(
@@ -563,7 +563,7 @@ export function extractBriefConstraints(topic, instructions) {
   return { targetCount, explicitEntities };
 }
 
-export function getWordCountGuidance(desiredWordCount) {
+function getWordCountGuidance(desiredWordCount) {
   const match = String(desiredWordCount).match(/\d+/);
   const targetWords = match ? parseInt(match[0], 10) : 1200;
 
@@ -596,7 +596,7 @@ export function getWordCountGuidance(desiredWordCount) {
   };
 }
 
-export function validateBlogOutput(parsedBlog, briefConstraints = {}) {
+function validateBlogOutput(parsedBlog, briefConstraints = {}) {
   if (!parsedBlog || typeof parsedBlog !== 'object') {
     return { isValid: false, reason: 'Response is not a valid JSON object.' };
   }
