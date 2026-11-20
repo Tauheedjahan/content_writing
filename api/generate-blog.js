@@ -31,8 +31,27 @@ function setCorsHeaders(req, res) {
   res.setHeader('Access-Control-Allow-Credentials', 'true');
 }
 
-export function sanitizeBlogMarkdown(content, fallbackTitle) {
-  if (!content || typeof content !== 'string') return '# ' + (fallbackTitle || 'Blog Article') + '\n\n';
+/**
+ * Markdown sanitizer and formatter for WriteFlow / Writora AI.
+ * Enforces:
+ * - Direct H1 title start (# [Title])
+ * - Removal of XML/HTML reasoning or thinking tags (<thought>, <thinking>, etc.)
+ * - Removal of accidental JSON code block wraps
+ * - Strict Conclusion -> FAQ section ordering: FAQs always appear AFTER ## Conclusion
+ * - Maximum 10 FAQs cap
+ * - Structured FAQ formatting
+ */
+
+export function sanitizeBlogMarkdown(content, fallbackTitle, faqs = []) {
+  if (!content || typeof content !== 'string') {
+    let base = '# ' + (fallbackTitle || 'Blog Article') + '\n\n';
+    base += '## Introduction\n\nWelcome to this comprehensive guide.\n\n';
+    base += '## Conclusion\n\nTo summarize, choosing the right approach makes all the difference.\n\n';
+    if (Array.isArray(faqs) && faqs.length > 0) {
+      base += formatFaqsMarkdown(faqs.slice(0, 10));
+    }
+    return base;
+  }
 
   let cleaned = content.trim();
 
@@ -63,16 +82,134 @@ export function sanitizeBlogMarkdown(content, fallbackTitle) {
     cleaned = cleaned.substring(firstH1Index);
   }
 
-  // 4. Clean up multiple blank lines
-  cleaned = cleaned.replace(/\n{3,}/g, '\n\n').trim();
-
-  // 5. Ensure document starts with H1 title
+  // 4. Ensure document starts with H1 title
   if (!cleaned.startsWith('# ')) {
     cleaned = '# ' + (fallbackTitle || 'Blog Article') + '\n\n' + cleaned;
   }
 
+  // 5. ENFORCE FAQ AFTER CONCLUSION
+  cleaned = enforceFaqAfterConclusion(cleaned, faqs);
+
+  // 6. Clean up multiple blank lines
+  cleaned = cleaned.replace(/\n{3,}/g, '\n\n').trim();
+
   return cleaned;
 }
+
+export function formatFaqsMarkdown(faqsList) {
+  if (!Array.isArray(faqsList) || faqsList.length === 0) return '';
+  const validFaqs = faqsList.slice(0, 10).filter((f) => f && (f.question || f.q));
+  if (validFaqs.length === 0) return '';
+
+  let md = '\n\n## Frequently Asked Questions\n\n';
+  validFaqs.forEach((faq) => {
+    const q = (faq.question || faq.q || '').trim();
+    const a = (faq.answer || faq.a || '').trim();
+    if (q && a) {
+      md += `### ${q.replace(/^###?\s*/, '')}\n\n${a}\n\n`;
+    }
+  });
+  return md.trimEnd();
+}
+
+export function enforceFaqAfterConclusion(content, faqs = []) {
+  // Regex to detect FAQ heading (H2 or H3: ## Frequently Asked Questions, ## FAQs, etc.)
+  const faqHeadingRegex = /^#{2,3}\s+(?:Frequently\s+Asked\s+Questions|FAQs|Frequently\s+Asked|Common\s+Questions)\b.*$/im;
+  // Regex to detect Conclusion heading (H2 or H3: ## Conclusion, ## Final Thoughts, ## Wrapping Up, etc.)
+  const conclusionHeadingRegex = /^#{2,3}\s+(?:\d+[\.\)]\s+)?(?:Conclusion|Final\s+Thoughts|Wrapping\s+Up|Summary|Final\s+Verdict)\b.*$/im;
+
+  const faqMatch = content.match(faqHeadingRegex);
+
+  let bodyWithoutFaqs = content;
+  let extractedFaqBlock = '';
+
+  if (faqMatch) {
+    const faqIndex = faqMatch.index;
+    const beforeFaq = content.substring(0, faqIndex).trim();
+    const faqAndAfter = content.substring(faqIndex);
+
+    // Find if another H2 section starts after FAQs (e.g. if Conclusion was placed after FAQs)
+    const nextH2Match = faqAndAfter.substring(faqMatch[0].length).match(/\n(#{2}\s+[^#\n]+)/);
+
+    if (nextH2Match && !nextH2Match[1].match(/(?:Frequently\s+Asked|FAQ|Common\s+Questions)/i)) {
+      // There is an H2 section AFTER FAQ (which might be Conclusion!)
+      const nextH2Index = faqMatch[0].length + nextH2Match.index;
+      extractedFaqBlock = faqAndAfter.substring(0, nextH2Index).trim();
+      const remainingContent = faqAndAfter.substring(nextH2Index).trim();
+      bodyWithoutFaqs = beforeFaq + '\n\n' + remainingContent;
+    } else {
+      // FAQ is at the end
+      extractedFaqBlock = faqAndAfter.trim();
+      bodyWithoutFaqs = beforeFaq;
+    }
+  }
+
+  // Check if Conclusion is in bodyWithoutFaqs
+  const concMatchInBody = bodyWithoutFaqs.match(conclusionHeadingRegex);
+
+  // If we have an extracted FAQ block, cap its questions to max 10
+  if (extractedFaqBlock) {
+    extractedFaqBlock = capFaqBlockQuestions(extractedFaqBlock, 10);
+  } else if (Array.isArray(faqs) && faqs.length > 0) {
+    // Generate FAQ block from parsed.faqs
+    extractedFaqBlock = formatFaqsMarkdown(faqs.slice(0, 10));
+  }
+
+  if (concMatchInBody) {
+    // Conclusion is present in the main body.
+    // Ensure the FAQ block appears strictly AFTER the conclusion section.
+    if (extractedFaqBlock) {
+      return bodyWithoutFaqs.trimEnd() + '\n\n' + extractedFaqBlock.trim();
+    }
+    return bodyWithoutFaqs;
+  } else {
+    // If no conclusion heading exists at all, ensure a conclusion heading is added before FAQs if FAQs exist
+    if (extractedFaqBlock) {
+      return bodyWithoutFaqs.trimEnd() + '\n\n## Conclusion\n\nIn summary, following the practical recommendations and insights outlined in this guide will help you achieve the best results for your specific requirements.\n\n' + extractedFaqBlock.trim();
+    }
+    return bodyWithoutFaqs;
+  }
+}
+
+export function capFaqBlockQuestions(faqBlock, maxCount = 10) {
+  let lines = faqBlock.split('\n');
+  let headingLine = lines[0] || '## Frequently Asked Questions';
+  if (!headingLine.startsWith('## ')) {
+    headingLine = '## Frequently Asked Questions';
+  }
+
+  const questions = [];
+  let currentQ = null;
+  let currentA = [];
+
+  for (let i = 1; i < lines.length; i++) {
+    const line = lines[i];
+    if (line.match(/^#{3,4}\s+/)) {
+      if (currentQ) {
+        questions.push({ q: currentQ, a: currentA.join('\n').trim() });
+      }
+      currentQ = line.replace(/^#{3,4}\s+/, '').trim();
+      currentA = [];
+    } else if (currentQ) {
+      currentA.push(line);
+    }
+  }
+  if (currentQ) {
+    questions.push({ q: currentQ, a: currentA.join('\n').trim() });
+  }
+
+  if (questions.length === 0) {
+    return faqBlock;
+  }
+
+  const capped = questions.slice(0, maxCount);
+  let res = '## Frequently Asked Questions\n\n';
+  capped.forEach((item) => {
+    res += `### ${item.q}\n\n${item.a}\n\n`;
+  });
+  return res.trimEnd();
+}
+
 
 export function extractBriefConstraints(topic, instructions) {
   const combined = `${topic || ''}\n${instructions || ''}`;
@@ -541,10 +678,28 @@ CORE EDITORIAL REQUIREMENTS:
    - You must write a substantive, comprehensive article reaching approximately ${guidance.targetWords} words (between ${guidance.toleranceMin} and ${guidance.toleranceMax} words in the article body).
    - To achieve this naturally without filler: write an in-depth introduction (~250 words), at least ${guidance.minSections} major H2 sections with ~${guidance.wordsPerSection} words per section divided into 3 to 5 multi-sentence paragraphs, granular H3 subsections, concrete examples, realistic trade-offs, and technical specifics. Do not abbreviate or summarize.
 
-3. SMART, TOPIC-DEPENDENT TABLES:
-   - Assess whether the topic genuinely benefits from a tabular comparison or dataset summary.
-   - If comparing products/services/tools: generate clean, comprehensive comparison table(s) with meaningful columns (Provider/Tool, Best For, Key Capabilities, Strengths, Limitations, Pricing Model).
-   - If explaining a single concept, tutorial, or narrative where tables add no genuine value: do NOT force a decorative or artificial table.
+3. MANDATORY FINAL ARTICLE STRUCTURE & FAQ PLACEMENT:
+   Every generated article must strictly follow this exact structural sequence:
+   1. Introduction (starts immediately after the H1 title '# [Article Title]')
+   2. Main blog content sections with relevant H2 and H3 headings
+   3. Relevant tables, real-world examples, and structured bullet lists wherever useful
+   4. Conclusion (## Conclusion)
+   5. Frequently Asked Questions (## Frequently Asked Questions)
+   CRITICAL FAQ REQUIREMENTS:
+   - The FAQ section must ALWAYS appear AFTER the conclusion, never before it.
+   - Generate a maximum of 10 FAQs (choose between 3, 5, 7, up to 10 depending on topic relevance).
+   - Generate only questions genuinely relevant to the actual blog topic.
+   - Do not generate unnecessary or repetitive questions just to reach 10.
+   - Answers must be informative, concise (under 60 words each), and accurate.
+   - FAQs should address questions readers are likely to ask; avoid repeating answers already covered in the body.
+
+4. SMART, TOPIC-DRIVEN TABLE & LIST ARCHITECTURE (AI DECIDES EVERYTHING):
+   - The AI must autonomously evaluate the topic and search intent to determine whether tables are genuinely beneficial.
+   - No fixed or forced table count:
+     - If comparing products, services, platforms, tools, or pricing models: generate clear, substantive comparison table(s) with actionable columns (e.g., Provider/Tool, Best For, Key Capabilities, Strengths, Limitations, Pricing Model).
+     - If explaining a tutorial, educational concept, or narrative where tabular data adds no true reader value: generate 0 tables rather than forcing decorative or trivial tables.
+     - If multiple distinct sub-comparisons (e.g. Feature Comparison AND Pricing Breakdown) serve reader clarity: generate multiple tables.
+   - Combine with well-structured bullet points and numbered walkthroughs wherever appropriate.
 
 4. TECHNICAL ACCURACY & ZERO FABRICATION:
    - Explain server and software technologies clearly (e.g. LiteSpeed vs standard Apache/Nginx, SSD vs NVMe storage, SSL, CDN integration, and Indian data center infrastructure in Mumbai/Bangalore).
@@ -614,7 +769,7 @@ REQUIRED JSON RESPONSE SCHEMA:
   ]
 }
 
-REMINDER: Return ONLY valid JSON. In 'content_markdown', output ONLY the final publish-ready article text. Start directly with '# [Title]'. No mental outlines, no self-corrections, no drafting notes.`;
+REMINDER: Return ONLY valid JSON. In 'content_markdown', output ONLY the final publish-ready article text. Start directly with '# [Title]'. Ensure FAQs appear strictly AFTER the conclusion (## Conclusion). No mental outlines, no self-corrections, no drafting notes.`;
 
       if (retryFeedback) {
         userPrompt += `\n\nCRITICAL RETRY CORRECTION (Attempt ${attempt}):
@@ -748,7 +903,7 @@ ${parsed.content_markdown}`;
 
     const { parsed, usedModel, apiVersion } = finalBlog;
     const finalTitle = parsed.title || topic.trim();
-    const sanitizedMarkdown = sanitizeBlogMarkdown(parsed.content_markdown || '', finalTitle);
+    const sanitizedMarkdown = sanitizeBlogMarkdown(parsed.content_markdown || '', finalTitle, parsed.faqs);
     const calculatedWordCount = sanitizedMarkdown.split(/\s+/).filter(Boolean).length;
     const finalSlug = parsed.slug || finalTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
 

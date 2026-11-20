@@ -7,14 +7,7 @@ import {
   Check,
   AlertCircle,
   HelpCircle,
-  Sliders,
-  CheckCircle2,
   Loader2,
-  FileText,
-  ChevronDown,
-  ChevronUp,
-  Table,
-  Link as LinkIcon,
   Search,
   Target,
   ArrowRight
@@ -97,14 +90,7 @@ const BlogGeneratorForm = ({ initialValues = {}, onSuccess }) => {
   const [tagInput, setTagInput] = useState('');
   const [errors, setErrors] = useState({});
 
-  // Collapsible Advanced Settings
-  const [showAdvancedSettings, setShowAdvancedSettings] = useState(false);
 
-  // Two-Stage Outline Generation State
-  const [showOutlineModal, setShowOutlineModal] = useState(false);
-  const [isGeneratingOutline, setIsGeneratingOutline] = useState(false);
-  const [outlineData, setOutlineData] = useState(null);
-  const [outlineError, setOutlineError] = useState(null);
 
   // Loading modal state for full generation
   const [showProgressModal, setShowProgressModal] = useState(false);
@@ -189,39 +175,9 @@ const BlogGeneratorForm = ({ initialValues = {}, onSuccess }) => {
     return Object.keys(newErrors).length === 0;
   };
 
-  // Stage 1: Generate Outline
-  const handleGenerateOutline = async () => {
-    if (!validate()) return;
-
-    setIsGeneratingOutline(true);
-    setOutlineError(null);
-    setShowOutlineModal(true);
-
-    try {
-      const finalCount =
-        formData.desiredWordCount === 'Custom'
-          ? `${formData.customWordCount} words`
-          : formData.desiredWordCount;
-
-      const payload = {
-        ...formData,
-        desiredWordCount: finalCount
-      };
-
-      const outline = await generateOutline(payload);
-      setOutlineData(outline);
-    } catch (err) {
-      setOutlineError(err.message || 'Failed to generate outline strategy. Please try again.');
-    } finally {
-      setIsGeneratingOutline(false);
-    }
-  };
-
   // Stage 2: Proceed with Full Generation (with optional approved outline)
-  const triggerFullBlogGeneration = async (approvedOutline = null) => {
+  const triggerFullBlogGeneration = async () => {
     if (!validate()) return;
-
-    setShowOutlineModal(false);
     setShowProgressModal(true);
     setApiError(null);
 
@@ -233,8 +189,7 @@ const BlogGeneratorForm = ({ initialValues = {}, onSuccess }) => {
 
       const payload = {
         ...formData,
-        desiredWordCount: finalCount,
-        approvedOutline: approvedOutline || outlineData || null
+        desiredWordCount: finalCount
       };
 
       const generated = await generateBlog(payload, (stepIdx, text) => {
@@ -658,122 +613,6 @@ const BlogGeneratorForm = ({ initialValues = {}, onSuccess }) => {
           </div>
         </div>
 
-        {/* ADVANCED SEO & CONTENT STRATEGY COLLAPSIBLE ACCORDION */}
-        <div
-          style={{
-            border: '1px solid #E8DFD5',
-            borderRadius: '10px',
-            background: '#FDFBF7',
-            marginBottom: '1.5rem',
-            overflow: 'hidden'
-          }}
-        >
-          <div
-            onClick={() => setShowAdvancedSettings(!showAdvancedSettings)}
-            style={{
-              padding: '0.85rem 1.25rem',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              cursor: 'pointer',
-              userSelect: 'none'
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '0.9rem', fontWeight: 700, color: '#231B17' }}>
-              <Sliders size={16} color="#9D4221" />
-              <span>Advanced SEO &amp; Content Architecture Settings</span>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '5px', fontSize: '0.78rem', color: '#9D4221', fontWeight: 600 }}>
-              <span>{showAdvancedSettings ? 'Hide Options' : 'Customize Strategy'}</span>
-              {showAdvancedSettings ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
-            </div>
-          </div>
-
-          {showAdvancedSettings && (
-            <div style={{ padding: '0 1.25rem 1.25rem 1.25rem', borderTop: '1px solid #F0E8DE' }}>
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
-                  gap: '1rem',
-                  marginTop: '1rem'
-                }}
-              >
-                {/* Table Strategy */}
-                <div>
-                  <label style={{ fontSize: '0.8rem', fontWeight: 600, color: '#483D36', display: 'flex', alignItems: 'center', gap: '5px' }}>
-                    <Table size={14} color="#9D4221" />
-                    <span>Table Generation Strategy</span>
-                  </label>
-                  <select
-                    className="form-control"
-                    style={{ fontSize: '0.82rem', marginTop: '4px' }}
-                    value={formData.seoSettings.tableStrategy}
-                    onChange={(e) =>
-                      setFormData({
-                        ...formData,
-                        seoSettings: { ...formData.seoSettings, tableStrategy: e.target.value }
-                      })
-                    }
-                  >
-                    <option value="Smart Auto-Detect">Smart Auto-Detect (Generate only when topic warrants)</option>
-                    <option value="Always Include Comparison Table">Always Include Comparison Table</option>
-                    <option value="No Tables">No Tables (Text-only format)</option>
-                  </select>
-                </div>
-
-                {/* Quick Answer Snippet */}
-                <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', marginTop: '6px' }}>
-                  <input
-                    type="checkbox"
-                    id="includeQuickAnswer"
-                    checked={formData.seoSettings.includeQuickAnswer}
-                    onChange={(e) =>
-                      setFormData({
-                        ...formData,
-                        seoSettings: { ...formData.seoSettings, includeQuickAnswer: e.target.checked }
-                      })
-                    }
-                    style={{ marginTop: '4px', accentColor: '#9D4221' }}
-                  />
-                  <div>
-                    <label htmlFor="includeQuickAnswer" style={{ fontSize: '0.825rem', fontWeight: 600, color: '#231B17', cursor: 'pointer', margin: 0 }}>
-                      Featured Snippet / Quick Answer
-                    </label>
-                    <div style={{ fontSize: '0.725rem', color: '#786B63', lineHeight: 1.35 }}>
-                      Produces a 40–60 word direct answer optimized for Google Position Zero.
-                    </div>
-                  </div>
-                </div>
-
-                {/* Internal / External Links */}
-                <div style={{ display: 'flex', alignItems: 'flex-start', gap: '10px', marginTop: '6px' }}>
-                  <input
-                    type="checkbox"
-                    id="includeLinks"
-                    checked={formData.seoSettings.includeLinks}
-                    onChange={(e) =>
-                      setFormData({
-                        ...formData,
-                        seoSettings: { ...formData.seoSettings, includeLinks: e.target.checked }
-                      })
-                    }
-                    style={{ marginTop: '4px', accentColor: '#9D4221' }}
-                  />
-                  <div>
-                    <label htmlFor="includeLinks" style={{ fontSize: '0.825rem', fontWeight: 600, color: '#231B17', cursor: 'pointer', margin: 0 }}>
-                      Link Opportunities &amp; Authorities
-                    </label>
-                    <div style={{ fontSize: '0.725rem', color: '#786B63', lineHeight: 1.35 }}>
-                      Identifies contextual internal anchors and authoritative primary sources.
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
-
         {/* I. ADDITIONAL INSTRUCTIONS */}
         <div className="form-group">
           <label htmlFor="additionalInstructions">
@@ -793,262 +632,29 @@ const BlogGeneratorForm = ({ initialValues = {}, onSuccess }) => {
           </div>
         </div>
 
-        {/* TWO-STAGE ACTION BUTTONS */}
-        <div
-          style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            gap: '1rem',
-            marginTop: '2rem'
-          }}
-        >
-          {/* Button 1: Stage 1 Outline Review First */}
-          <button
-            type="button"
-            onClick={handleGenerateOutline}
-            disabled={isGeneratingOutline}
-            className="btn btn-secondary btn-lg"
-            style={{
-              flex: '1 1 240px',
-              padding: '0.95rem 1.5rem',
-              fontSize: '0.98rem',
-              fontWeight: 700,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: '8px'
-            }}
-          >
-            {isGeneratingOutline ? (
-              <>
-                <Loader2 size={18} className="spin" color="#9D4221" />
-                <span>Designing Strategy...</span>
-              </>
-            ) : (
-              <>
-                <FileText size={18} color="#9D4221" />
-                <span>Review Strategy &amp; Outline First</span>
-              </>
-            )}
-          </button>
-
-          {/* Button 2: Direct Full Blog Generation */}
+        {/* PRIMARY GENERATION ACTION */}
+        <div style={{ marginTop: '2rem' }}>
           <button
             type="submit"
             className="btn btn-primary btn-lg"
             style={{
-              flex: '2 1 300px',
-              padding: '0.95rem 1.75rem',
-              fontSize: '1.05rem',
+              width: '100%',
+              padding: '1rem 2rem',
+              fontSize: '1.1rem',
               fontWeight: 700,
               boxShadow: '0 4px 14px rgba(157, 66, 33, 0.35)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              gap: '8px'
+              gap: '10px',
+              cursor: 'pointer'
             }}
           >
-            <Sparkles size={18} />
-            <span>Generate Full Blog Article</span>
+            <Sparkles size={20} />
+            <span>Generate My Blog</span>
           </button>
         </div>
       </form>
-
-      {/* STAGE 1: STRATEGY & OUTLINE APPROVAL MODAL */}
-      {showOutlineModal && (
-        <div className="modal-overlay" style={{ zIndex: 1100 }}>
-          <div
-            className="modal-card"
-            style={{
-              maxWidth: '750px',
-              maxHeight: '85vh',
-              display: 'flex',
-              flexDirection: 'column'
-            }}
-          >
-            <div className="modal-header">
-              <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <FileText size={20} color="#9D4221" />
-                <h3 style={{ margin: 0 }}>Stage 1: Editorial Strategy &amp; Outline Review</h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowOutlineModal(false)}
-                style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#786B63' }}
-              >
-                <X size={18} />
-              </button>
-            </div>
-
-            <div className="modal-body" style={{ overflowY: 'auto', flex: 1, padding: '1.25rem 1.5rem' }}>
-              {isGeneratingOutline ? (
-                <div style={{ textAlign: 'center', padding: '3rem 1rem' }}>
-                  <Loader2 size={36} className="spin" color="#9D4221" style={{ margin: '0 auto 1rem auto' }} />
-                  <h4 style={{ margin: '0 0 0.5rem 0', color: '#231B17' }}>Architecting Content Outline...</h4>
-                  <p style={{ margin: 0, fontSize: '0.875rem', color: '#786B63' }}>
-                    Gemini is analyzing keyword intent, mapping section word budgets, and planning high-value tables.
-                  </p>
-                </div>
-              ) : outlineError ? (
-                <div
-                  style={{
-                    padding: '1rem',
-                    background: '#FEF2F2',
-                    border: '1px solid #FCA5A5',
-                    borderRadius: '8px',
-                    color: '#991B1B',
-                    fontSize: '0.88rem'
-                  }}
-                >
-                  <strong>Outline Error:</strong> {outlineError}
-                  <div style={{ marginTop: '0.75rem' }}>
-                    <button
-                      type="button"
-                      className="btn btn-secondary btn-sm"
-                      onClick={handleGenerateOutline}
-                    >
-                      Retry Strategy Generation
-                    </button>
-                  </div>
-                </div>
-              ) : outlineData ? (
-                <div>
-                  {/* Proposed Title */}
-                  <div
-                    style={{
-                      background: '#FAF7F2',
-                      padding: '1rem',
-                      borderRadius: '8px',
-                      border: '1px solid #E8DFD5',
-                      marginBottom: '1.25rem'
-                    }}
-                  >
-                    <div style={{ fontSize: '0.725rem', fontWeight: 700, color: '#8A4B29', textTransform: 'uppercase' }}>
-                      Proposed H1 Article Title
-                    </div>
-                    <div style={{ fontSize: '1.15rem', fontWeight: 700, color: '#231B17', marginTop: '3px' }}>
-                      {outlineData.proposed_h1}
-                    </div>
-                    {outlineData.main_user_question && (
-                      <div style={{ marginTop: '0.5rem', fontSize: '0.825rem', color: '#483D36' }}>
-                        <strong>Core Reader Question Answered:</strong> {outlineData.main_user_question}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Badges Overview */}
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.5rem', marginBottom: '1.25rem' }}>
-                    <span className="badge badge-primary">Target: {outlineData.target_keyword}</span>
-                    <span className="badge badge-secondary">Intent: {outlineData.search_intent}</span>
-                    <span className="badge badge-secondary">Audience: {outlineData.target_audience}</span>
-                    <span className="badge badge-warning">Target: ~{outlineData.estimated_total_words || formData.desiredWordCount}</span>
-                  </div>
-
-                  {/* Planned Sections List */}
-                  <div style={{ marginBottom: '1.25rem' }}>
-                    <div style={{ fontSize: '0.825rem', fontWeight: 700, color: '#231B17', marginBottom: '0.65rem' }}>
-                      Planned Article Sections &amp; Word Distribution
-                    </div>
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
-                      {Array.isArray(outlineData.outline) &&
-                        outlineData.outline.map((sec, idx) => (
-                          <div
-                            key={idx}
-                            style={{
-                              padding: '0.75rem 1rem',
-                              borderRadius: '8px',
-                              background: '#FFFFFF',
-                              border: '1px solid #E8DFD5'
-                            }}
-                          >
-                            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-                              <span style={{ fontSize: '0.88rem', fontWeight: 700, color: '#231B17' }}>
-                                {idx + 1}. {sec.heading}
-                              </span>
-                              {sec.estimated_words && (
-                                <span style={{ fontSize: '0.725rem', color: '#8A4B29', fontWeight: 600 }}>
-                                  ~{sec.estimated_words} words
-                                </span>
-                              )}
-                            </div>
-                            {sec.purpose && (
-                              <p style={{ margin: '0.25rem 0 0.5rem 0', fontSize: '0.78rem', color: '#786B63' }}>
-                                {sec.purpose}
-                              </p>
-                            )}
-                            {Array.isArray(sec.subheadings) && sec.subheadings.length > 0 && (
-                              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.35rem' }}>
-                                {sec.subheadings.map((sub, sIdx) => (
-                                  <span
-                                    key={sIdx}
-                                    style={{
-                                      fontSize: '0.72rem',
-                                      background: '#F5EFE6',
-                                      padding: '2px 8px',
-                                      borderRadius: '4px',
-                                      color: '#483D36'
-                                    }}
-                                  >
-                                    H3: {sub}
-                                  </span>
-                                ))}
-                              </div>
-                            )}
-                          </div>
-                        ))}
-                    </div>
-                  </div>
-
-                  {/* Proposed Tables */}
-                  {Array.isArray(outlineData.proposed_tables) && outlineData.proposed_tables.length > 0 && (
-                    <div
-                      style={{
-                        padding: '0.85rem 1rem',
-                        background: '#FAF7F2',
-                        borderRadius: '8px',
-                        border: '1px solid #E8DFD5'
-                      }}
-                    >
-                      <div style={{ fontSize: '0.8rem', fontWeight: 700, color: '#231B17', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                        <Table size={14} color="#9D4221" />
-                        <span>Planned Comparison Tables</span>
-                      </div>
-                      <div style={{ marginTop: '0.4rem', fontSize: '0.78rem', color: '#483D36' }}>
-                        {outlineData.proposed_tables.map((t, idx) => (
-                          <div key={idx} style={{ marginTop: '3px' }}>
-                            • <strong>{t.title}:</strong> {t.purpose}
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              ) : null}
-            </div>
-
-            <div className="modal-footer" style={{ justifyContent: 'space-between' }}>
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={() => setShowOutlineModal(false)}
-              >
-                Close &amp; Edit Inputs
-              </button>
-              {outlineData && (
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  onClick={() => triggerFullBlogGeneration(outlineData)}
-                  style={{ display: 'flex', alignItems: 'center', gap: '6px' }}
-                >
-                  <CheckCircle2 size={16} />
-                  <span>Approve Outline &amp; Generate Full Blog</span>
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* FULL BLOG GENERATION PROGRESS MODAL */}
       {showProgressModal && (

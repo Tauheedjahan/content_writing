@@ -11,8 +11,9 @@
 
 import { sanitizeBlogMarkdown } from '../utils/sanitizer.js';
 import { extractBriefConstraints, validateBlogOutput } from '../utils/qualityValidator.js';
+import { safeParseGeminiAuditJson } from '../utils/auditParser.js';
 
-export { sanitizeBlogMarkdown, extractBriefConstraints, validateBlogOutput };
+export { sanitizeBlogMarkdown, extractBriefConstraints, validateBlogOutput, safeParseGeminiAuditJson };
 
 /**
  * Computes section-by-section word count guidance and targets based on user input.
@@ -427,7 +428,7 @@ REQUIRED JSON RESPONSE SCHEMA:
   "meta_title": "SEO Meta Title (under 60 characters)",
   "meta_description": "SEO Meta Description (140-160 characters)",
   "quick_answer": "Concise direct answer / featured snippet summary answering user's primary query in 40-60 words",
-  "content_markdown": "# Title Here\\n\\n[Complete polished blog in Markdown starting directly with # H1, intro, provider reviews, comparison table, buying/migration guide, conclusion, and FAQs. ZERO internal thinking or drafting notes.]",
+  "content_markdown": "# Title Here\\n\\n[Complete polished blog in Markdown starting directly with # H1, intro, provider reviews, smart comparison tables where appropriate, conclusion (## Conclusion), and FAQs (## Frequently Asked Questions) strictly after conclusion. ZERO internal thinking or drafting notes.]",
   "faqs": [
     { "question": "Clear question?", "answer": "Direct, authoritative answer." }
   ],
@@ -439,7 +440,7 @@ REQUIRED JSON RESPONSE SCHEMA:
   ]
 }
 
-REMINDER: Return ONLY valid JSON. In 'content_markdown', output ONLY the final publish-ready article text. Start directly with '# [Title]'. No mental outlines, no self-corrections, no drafting notes.`;
+REMINDER: Return ONLY valid JSON. In 'content_markdown', output ONLY the final publish-ready article text. Start directly with '# [Title]'. Ensure FAQs appear strictly AFTER the conclusion (## Conclusion). No mental outlines, no self-corrections, no drafting notes.`;
 
       if (retryFeedback) {
         userPrompt += `\n\nCRITICAL RETRY CORRECTION (Attempt ${attempt}):
@@ -572,7 +573,7 @@ ${parsed.content_markdown}`;
 
     const { parsed, usedModel, apiVersion } = finalBlog;
     const finalTitle = parsed.title || topic.trim();
-    const sanitizedMarkdown = sanitizeBlogMarkdown(parsed.content_markdown || '', finalTitle);
+    const sanitizedMarkdown = sanitizeBlogMarkdown(parsed.content_markdown || '', finalTitle, parsed.faqs);
     const calculatedWordCount = sanitizedMarkdown.split(/\s+/).filter(Boolean).length;
     const finalSlug = parsed.slug || finalTitle.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
 
@@ -652,21 +653,18 @@ AUDIT ACCURACY & INTEGRITY RULES:
 4. Do NOT fabricate statistics, facts, author credentials, or URLs.
 5. If factual claims or statistics in the article lack sources or cannot be confirmed without live web research, label them as "Needs Verification".
 6. In On-Page SEO, if an element was not supplied (e.g. image alt-text, meta tags), mark it as "Not Provided" instead of "Missing".
-7. Technical SEO Limitations: Website indexing, page loading speed, Core Web Vitals, backlink profile, actual CMS schema, crawlability, and canonical tags MUST be strictly categorized under Technical SEO Limitations and marked as "Requires Website Check".
+7. Technical SEO Limitations: Website indexing, page loading speed, Core Web Vitals, backlink profile, actual CMS schema, crawlability, and canonical tags MUST be strictly categorized under Technical SEO Limitations and marked as "Requires Website Check" (score: null).
 8. Scoring:
    - Assign category scores (0-100) and an overall score (0-100).
-   - 90–100: "Excellent"
-   - 75–89: "Good"
-   - 60–74: "Needs Improvement"
-   - Below 60: "Requires Major Improvements"
+   - 90–100: "Excellent", 75–89: "Good", 60–74: "Needs Improvement", Below 60: "Requires Major Improvements".
    - Clear Disclaimer: "This score is WriteFlow AI's editorial assessment, NOT an official Google score, Google ranking factor measurement or guarantee of ranking."
 9. Recommendations:
    - For every Missing or Partially Present item, provide:
-     a) Reason: What is missing and why it matters
-     b) Evidence: What was observed in the text
-     c) Recommendation: Exactly what the blogger should add
-     d) Example: A concrete, realistic example illustrating the fix
-     e) Section Heading: The relevant section where the fix belongs (if applicable)
+     a) reason: What is missing and why it matters
+     b) evidence: What was observed in the text
+     c) recommendation: Exactly what the blogger should add
+     d) example: A concrete, realistic example illustrating the fix
+     e) sectionHeading: The relevant section where the fix belongs (if applicable)
 10. Prioritize recommendations into High, Medium, and Low priority.
 11. If a previous audit is provided, calculate the score progression and list which issues were resolved vs remaining.
 
@@ -677,19 +675,8 @@ Respond with ONLY a single valid JSON object adhering strictly to this schema:
   "status": "Good",
   "editorialDisclaimer": "This score is WriteFlow AI's editorial assessment, NOT an official Google score, Google ranking factor measurement or guarantee of ranking.",
   "summary": "Summary of strengths, key quality gaps, and immediate actionable steps.",
-  "counts": {
-    "passedChecks": 18,
-    "partiallyPassedChecks": 4,
-    "missingChecks": 3,
-    "totalChecks": 25
-  },
-  "comparison": {
-    "isReanalysis": false,
-    "previousScore": null,
-    "scoreDiff": 0,
-    "resolvedIssues": [],
-    "remainingIssues": []
-  },
+  "counts": { "passedChecks": 18, "partiallyPassedChecks": 4, "missingChecks": 3, "totalChecks": 25 },
+  "comparison": { "isReanalysis": false, "previousScore": null, "scoreDiff": 0, "resolvedIssues": [], "remainingIssues": [] },
   "categories": [
     {
       "id": "eeat",
@@ -697,363 +684,37 @@ Respond with ONLY a single valid JSON object adhering strictly to this schema:
       "score": 78,
       "status": "Good",
       "description": "Evaluation of Experience, Expertise, Authoritativeness, and Trustworthiness.",
-      "subdimensions": {
-        "experience": "Evaluation of first-hand practical knowledge and real-world examples",
-        "expertise": "Evaluation of technical accuracy, depth, and terminology precision",
-        "authoritativeness": "Evaluation of credible citations, industry sources, and domain authority",
-        "trustworthiness": "Evaluation of transparency, factual claim validity, and zero fabrication"
-      },
+      "subdimensions": { "experience": "...", "expertise": "...", "authoritativeness": "...", "trustworthiness": "..." },
       "checks": [
         {
-          "name": "First-Hand Experience & Real-World Observations",
-          "dimension": "Experience",
-          "status": "Missing",
-          "reason": "The article explains concepts theoretically without personal walkthrough observations or real-world implementation case studies.",
-          "evidence": "Descriptions are purely conceptual without first-person testing logs or project scenarios.",
-          "recommendation": "Incorporate a real-world scenario or author observation detailing direct operational experience.",
-          "example": "For instance: 'In our testing across 50,000 requests, server response latency dropped by 42% after configuring object caching.'",
-          "sectionHeading": "Performance Analysis"
-        },
-        {
-          "name": "Technical Depth & Terminology Precision",
-          "dimension": "Expertise",
-          "status": "Present",
-          "reason": "Uses accurate, domain-appropriate technical terminology and explains mechanisms clearly.",
-          "evidence": "Accurately distinguishes LiteSpeed web server architecture from traditional Apache.",
-          "recommendation": "Maintain this technical rigor across all future technical subtopics.",
-          "example": "Keep explaining technical trade-offs in depth.",
-          "sectionHeading": "Architecture Overview"
-        },
-        {
-          "name": "Authoritative Citations & References",
-          "dimension": "Authoritativeness",
-          "status": "Partially Present",
-          "reason": "Mentions industry standards but lacks direct citations to official benchmarks or documentation.",
-          "evidence": "Cites general performance benefits without referencing official project documentation.",
-          "recommendation": "Cite primary vendor documentation or recognized third-party benchmarking bodies.",
-          "example": "Reference official documentation or vendor whitepapers.",
-          "sectionHeading": "Key Capabilities"
-        },
-        {
-          "name": "Factual Transparency & Trustworthiness",
-          "dimension": "Trustworthiness",
-          "status": "Present",
-          "reason": "Claims are measured, renewal cost nuances are discussed transparently, and no fabricated statistics are present.",
-          "evidence": "Distinguishes introductory promotional rates from standard renewal rates.",
-          "recommendation": "Continue transparent disclosure of operational trade-offs and renewal terms.",
-          "example": "Clearly delineate base vs premium tier capabilities.",
-          "sectionHeading": "Pricing & Renewal Nuances"
+          "name": "Check Name",
+          "dimension": "Experience|Expertise|Authoritativeness|Trustworthiness",
+          "status": "Present|Partially Present|Missing|Needs Verification",
+          "reason": "Detailed explanation of finding.",
+          "evidence": "Concrete quote or text pattern found in the article.",
+          "recommendation": "Clear, actionable editorial improvement instructions.",
+          "example": "Concrete example illustrating the recommended fix.",
+          "sectionHeading": "Target section heading"
         }
       ]
     },
-    {
-      "id": "aeo",
-      "name": "Answer Engine Optimization (AEO)",
-      "score": 88,
-      "status": "Good",
-      "description": "Readiness for AI answer engines, featured snippets, and conversational search.",
-      "checks": [
-        {
-          "name": "Direct Query Resolution in Introduction",
-          "status": "Present",
-          "reason": "The introductory section immediately clarifies the core user dilemma without unnecessary preamble.",
-          "evidence": "The opening two paragraphs define the primary subject and guide scope.",
-          "recommendation": "Keep opening paragraphs focused directly on reader intent.",
-          "example": "Ensure the target concept is defined in the first 60 words.",
-          "sectionHeading": "Introduction"
-        },
-        {
-          "name": "Concise Answer Passages for Position Zero",
-          "status": "Partially Present",
-          "reason": "Paragraphs are thorough but could feature a more structured 40-50 word standalone summary for direct snippet capture.",
-          "evidence": "Explanations span multiple paragraphs without an isolated summary box.",
-          "recommendation": "Add a crisp, high-density direct answer passage under main question headings.",
-          "example": "Use a 40-word definition sentence followed by a 3-bullet core takeaway.",
-          "sectionHeading": "Core Concept"
-        },
-        {
-          "name": "Question-Based Heading Hierarchy",
-          "status": "Present",
-          "reason": "Headings align with high-volume search queries and natural user questions.",
-          "evidence": "Uses question formats such as 'How does X compare to Y?'",
-          "recommendation": "Maintain question-formatted H2/H3 headings for conversational queries.",
-          "example": "Include headings like 'Why does server location matter for SEO?'",
-          "sectionHeading": "Comparative Analysis"
-        },
-        {
-          "name": "High-Intent Structured FAQs",
-          "status": "Present",
-          "reason": "Includes relevant, authoritative FAQs with concise, direct answers.",
-          "evidence": "Dedicated FAQ section answering 4-6 common reader questions.",
-          "recommendation": "Ensure FAQ answers remain concise (under 60 words each).",
-          "example": "Direct 'Yes/No' opening followed by the operational explanation.",
-          "sectionHeading": "Frequently Asked Questions"
-        }
-      ]
-    },
-    {
-      "id": "onpage_seo",
-      "name": "On-Page SEO Analysis",
-      "score": 86,
-      "status": "Good",
-      "description": "Heading hierarchy, keyword positioning, metadata, and intent mapping.",
-      "checks": [
-        {
-          "name": "Primary Keyword Placement",
-          "status": "Present",
-          "reason": "Primary keyword appears naturally in H1, opening section, and key H2 headings without stuffing.",
-          "evidence": "Primary keyword integrated in title and first 100 words.",
-          "recommendation": "Maintain natural keyword cadence without arbitrary repetition.",
-          "example": "Avoid repeating keyword in every single heading.",
-          "sectionHeading": "Title & Intro"
-        },
-        {
-          "name": "Heading Architecture (H1 -> H2 -> H3)",
-          "status": "Present",
-          "reason": "Single H1 title followed by logical, non-skipped H2 and H3 subsections.",
-          "evidence": "Clear hierarchy without skipping from H1 to H3.",
-          "recommendation": "Preserve logical heading nesting.",
-          "example": "H1 Title -> H2 Core Provider -> H3 Specific Feature.",
-          "sectionHeading": "Structure"
-        },
-        {
-          "name": "Internal Linking & Semantic Anchors",
-          "status": "Partially Present",
-          "reason": "Content contains relevant concepts for internal links, but lacks explicit anchor text suggestions.",
-          "evidence": "Key topics are discussed without markdown links or specified internal routing.",
-          "recommendation": "Add contextual internal links to related guides or tutorials.",
-          "example": "Link phrases like 'cPanel database setup' to your cPanel beginner guide.",
-          "sectionHeading": "Throughout Article"
-        },
-        {
-          "name": "Image Alt-Text Recommendations",
-          "status": "Not Provided",
-          "reason": "No inline images or diagrams were provided in the draft.",
-          "evidence": "Article is text/table only.",
-          "recommendation": "When publishing, include relevant screenshots or architecture diagrams with descriptive alt text.",
-          "example": "alt='Screenshot of phpMyAdmin database creation screen in cPanel'",
-          "sectionHeading": "Implementation"
-        }
-      ]
-    },
-    {
-      "id": "helpful_content",
-      "name": "Helpful Content Analysis",
-      "score": 82,
-      "status": "Good",
-      "description": "Search intent satisfaction, original depth, and elimination of generic filler.",
-      "checks": [
-        {
-          "name": "Search Intent Satisfaction",
-          "status": "Present",
-          "reason": "Directly satisfies the user's search intent with practical, decision-ready insights.",
-          "evidence": "Provides actionable guidance rather than superficial surface summaries.",
-          "recommendation": "Keep focusing on reader decision factors.",
-          "example": "Help readers choose based on their exact budget and traffic volume.",
-          "sectionHeading": "Comparison"
-        },
-        {
-          "name": "Original Insights vs Generic Filler",
-          "status": "Partially Present",
-          "reason": "Some introductory paragraphs contain generic transition phrases that could be made more specific.",
-          "evidence": "Occasional general statements before diving into technical details.",
-          "recommendation": "Replace broad opening remarks with immediate factual specifics.",
-          "example": "Start sections with operational parameters instead of general background.",
-          "sectionHeading": "Section Openings"
-        },
-        {
-          "name": "Decision-Making Utility",
-          "status": "Present",
-          "reason": "Provides concrete evaluation criteria, pros/cons, and distinct use cases for each option.",
-          "evidence": "Each option specifies who it is best for and its trade-offs.",
-          "recommendation": "Keep explicit 'Best For' summaries in reviews.",
-          "example": "State clearly: 'Best for high-traffic WooCommerce stores'.",
-          "sectionHeading": "Provider Reviews"
-        }
-      ]
-    },
-    {
-      "id": "structure",
-      "name": "Content Structure Analysis",
-      "score": 90,
-      "status": "Excellent",
-      "description": "Document architecture, paragraph pacing, lists, and comparison tables.",
-      "checks": [
-        {
-          "name": "Single H1 Document Title",
-          "status": "Present",
-          "reason": "Article contains exactly one primary H1 header at the top.",
-          "evidence": "Document opens with '# [Title]'.",
-          "recommendation": "Ensure no secondary H1 tags exist in content body.",
-          "example": "Use H2 for major sections.",
-          "sectionHeading": "Document Header"
-        },
-        {
-          "name": "Tabular Data & Comparison Utility",
-          "status": "Present",
-          "reason": "Includes a clean, structured comparison table with meaningful evaluation columns.",
-          "evidence": "Markdown table present comparing key features and pricing models.",
-          "recommendation": "Keep tables focused on actionable differentiators.",
-          "example": "Columns for Provider, Best For, Key Capabilities, Limitations, and Pricing.",
-          "sectionHeading": "Comparison Table"
-        },
-        {
-          "name": "Paragraph Length & Rhythm",
-          "status": "Present",
-          "reason": "Paragraphs are short, digestible (2-4 sentences), and formatted for high scanability.",
-          "evidence": "No wall-of-text blocks exceeding 6 lines.",
-          "recommendation": "Maintain short paragraph blocks with bulleted takeaways.",
-          "example": "Break long explanations into 3-sentence units.",
-          "sectionHeading": "Body Content"
-        }
-      ]
-    },
-    {
-      "id": "readability",
-      "name": "Readability & Cadence Analysis",
-      "score": 85,
-      "status": "Good",
-      "description": "Sentence clarity, vocabulary complexity, flow, and audience alignment.",
-      "checks": [
-        {
-          "name": "Sentence Variation & Rhythm",
-          "status": "Present",
-          "reason": "Mixes short impact sentences with medium explanatory sentences naturally.",
-          "evidence": "Good rhythm without robotic repetition.",
-          "recommendation": "Continue alternating punchy statements with detailed analysis.",
-          "example": "Follow a short key claim with a 2-sentence breakdown.",
-          "sectionHeading": "General Cadence"
-        },
-        {
-          "name": "Jargon & Technical Explanation Clarity",
-          "status": "Present",
-          "reason": "Complex concepts like TTFB, NVMe, and SSL are explained in plain, accessible terms.",
-          "evidence": "Explains why server hardware matters to site visitors.",
-          "recommendation": "Always tether technical terms to their real-world impact.",
-          "example": "'NVMe storage reads data 5x faster than SATA SSDs, speeding up database queries.'",
-          "sectionHeading": "Technical Specifications"
-        }
-      ]
-    },
-    {
-      "id": "factual_accuracy",
-      "name": "Factual Accuracy & Trust Analysis",
-      "score": 82,
-      "status": "Good",
-      "description": "Claim validity, verifiable metrics, and absence of fabricated statistics.",
-      "checks": [
-        {
-          "name": "Absence of Fabricated Citations or URLs",
-          "status": "Present",
-          "reason": "Article avoids fabricating fake customer testimonials or invented benchmark URLs.",
-          "evidence": "Information is presented authoritatively without fake quote attribution.",
-          "recommendation": "Never generate fake customer reviews or simulated research links.",
-          "example": "Present factual criteria rather than fabricated testimonials.",
-          "sectionHeading": "Throughout Article"
-        },
-        {
-          "name": "Pricing & Renewal Transparency",
-          "status": "Partially Present",
-          "reason": "Notes introductory pricing but could more explicitly highlight long-term renewal multipliers.",
-          "evidence": "Mentions renewal rates vary without listing specific billing commitment terms.",
-          "recommendation": "Explicitly advise readers to verify the renewal rate at the 12 vs 36-month billing cycles.",
-          "example": "Note: 'Discounted promotional rates typically apply only to the initial billing term.'",
-          "sectionHeading": "Pricing Guide"
-        }
-      ]
-    },
-    {
-      "id": "technical_limitations",
-      "name": "Technical SEO Limitations",
-      "score": null,
-      "status": "Requires Website Check",
-      "description": "Checks that cannot be verified solely from article markdown and require live site testing.",
-      "checks": [
-        {
-          "name": "Website Indexing & Crawlability",
-          "status": "Requires Website Check",
-          "reason": "Cannot be confirmed from draft markdown; requires live site robots.txt and sitemap verification.",
-          "evidence": "Site-level infrastructure factor.",
-          "recommendation": "Inspect URL in Google Search Console after publishing.",
-          "example": "Ensure meta robots does not contain 'noindex'.",
-          "sectionHeading": "Site Infrastructure"
-        },
-        {
-          "name": "Live Core Web Vitals & Server Speed",
-          "status": "Requires Website Check",
-          "reason": "Real-world LCP, INP, and CLS performance depend on live hosting environment and theme scripts.",
-          "evidence": "Hosting and server response metric.",
-          "recommendation": "Test published URL on PageSpeed Insights once live.",
-          "example": "Aim for Largest Contentful Paint (LCP) under 2.5 seconds.",
-          "sectionHeading": "Server & Hosting"
-        },
-        {
-          "name": "JSON-LD Structured Data Schema",
-          "status": "Requires Website Check",
-          "reason": "Actual JSON-LD schema markup injection depends on your CMS or website header template.",
-          "evidence": "CMS template feature.",
-          "recommendation": "Inject BlogPosting and FAQPage structured data into your published page HTML.",
-          "example": "Verify using Google's Rich Results Test tool.",
-          "sectionHeading": "CMS Template"
-        },
-        {
-          "name": "Canonical Tag Configuration",
-          "status": "Requires Website Check",
-          "reason": "Self-referencing canonical URL tags must be emitted by your website engine.",
-          "evidence": "HTML head tag requirement.",
-          "recommendation": "Ensure <link rel='canonical' href='https://yourdomain.com/blog/...' /> is rendered.",
-          "example": "Verify in page source code.",
-          "sectionHeading": "Site Configuration"
-        }
-      ]
-    }
+    { "id": "aeo", "name": "Answer Engine Optimization (AEO)", "score": 88, "status": "Good", "description": "Readiness for AI answer engines, featured snippets, and conversational search.", "checks": [] },
+    { "id": "onpage_seo", "name": "On-Page SEO Analysis", "score": 86, "status": "Good", "description": "Heading hierarchy, keyword positioning, metadata, and intent mapping.", "checks": [] },
+    { "id": "helpful_content", "name": "Helpful Content Analysis", "score": 82, "status": "Good", "description": "Search intent satisfaction, original depth, and elimination of generic filler.", "checks": [] },
+    { "id": "structure", "name": "Content Structure Analysis", "score": 90, "status": "Excellent", "description": "Document architecture, paragraph pacing, lists, and comparison tables.", "checks": [] },
+    { "id": "readability", "name": "Readability & Cadence Analysis", "score": 85, "status": "Good", "description": "Sentence clarity, vocabulary complexity, flow, and audience alignment.", "checks": [] },
+    { "id": "factual_accuracy", "name": "Factual Accuracy & Trust Analysis", "score": 82, "status": "Good", "description": "Claim validity, verifiable metrics, and absence of fabricated statistics.", "checks": [] },
+    { "id": "technical_limitations", "name": "Technical SEO Limitations", "score": null, "status": "Requires Website Check", "description": "Checks that cannot be verified solely from article markdown and require live site testing.", "checks": [] }
   ],
   "priorityImprovements": {
     "high": [
-      {
-        "id": "high_1",
-        "title": "Add Real-World Operational Scenario or Benchmark Observation",
-        "category": "E-E-A-T (Experience)",
-        "priority": "High",
-        "issue": "Content provides strong theoretical explanations but lacks first-hand testing observations or case evidence.",
-        "recommendation": "Add a concrete, real-world case observation showing measurable operational results.",
-        "example": "In our live staging tests on an eCommerce database, switching to LiteSpeed NVMe reduced TTFB by 42%.",
-        "sectionHeading": "Performance & Architecture"
-      }
+      { "id": "high_1", "title": "...", "category": "...", "priority": "High", "issue": "...", "recommendation": "...", "example": "...", "sectionHeading": "..." }
     ],
     "medium": [
-      {
-        "id": "med_1",
-        "title": "Add Concise 40-Word Featured Snippet Direct Answer",
-        "category": "AEO (Answer Engine Optimization)",
-        "priority": "Medium",
-        "issue": "Main question headings are followed by long multi-paragraph explanations rather than an immediate quotable summary.",
-        "recommendation": "Place a crisp 40-50 word direct definition or answer right beneath the first H2 question heading.",
-        "example": "Start with a direct definition, then follow with operational details.",
-        "sectionHeading": "Core Concept"
-      },
-      {
-        "id": "med_2",
-        "title": "Clarify Long-Term Renewal Price Multipliers",
-        "category": "Factual Accuracy & Trust",
-        "priority": "Medium",
-        "issue": "Promotional discounts are highlighted without explicitly warning readers about 2x-3x standard renewal rates.",
-        "recommendation": "Add a clear tip informing readers that introductory pricing jumps upon renewal.",
-        "example": "Add: 'Tip: Promotional pricing applies only to the initial term; renewal rates increase by up to 150%.'",
-        "sectionHeading": "Pricing & Plans"
-      }
+      { "id": "med_1", "title": "...", "category": "...", "priority": "Medium", "issue": "...", "recommendation": "...", "example": "...", "sectionHeading": "..." }
     ],
     "low": [
-      {
-        "id": "low_1",
-        "title": "Plan Contextual Internal Link Anchors",
-        "category": "On-Page SEO",
-        "priority": "Low",
-        "issue": "Draft mentions related technical concepts without linking them to relevant companion guides.",
-        "recommendation": "Identify 2-3 anchor phrases to connect to other tutorials on your site.",
-        "example": "Link 'WordPress migration checklist' to your dedicated migration guide.",
-        "sectionHeading": "Migration Advice"
-      }
+      { "id": "low_1", "title": "...", "category": "...", "priority": "Low", "issue": "...", "recommendation": "...", "example": "...", "sectionHeading": "..." }
     ]
   }
 }`;
@@ -1105,67 +766,12 @@ REMINDER: Return ONLY a single valid JSON object following the required schema. 
       throw new Error('Gemini API returned an empty audit response.');
     }
 
-    let cleanJsonStr = rawContent.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
-    let auditData = null;
-    try {
-      auditData = JSON.parse(cleanJsonStr);
-    } catch (_) {
-      const fb = cleanJsonStr.indexOf('{');
-      const lb = cleanJsonStr.lastIndexOf('}');
-      if (fb !== -1 && lb > fb) {
-        try {
-          auditData = JSON.parse(cleanJsonStr.substring(fb, lb + 1));
-        } catch (__) {}
-      }
-    }
-
-    if (!auditData || typeof auditData !== 'object') {
-      throw new Error('Failed to parse audit results from Gemini.');
-    }
-
-    // Ensure score boundaries & status
-    const overallScore = Math.max(0, Math.min(100, Math.round(auditData.overallScore || 80)));
-    let status = 'Good';
-    if (overallScore >= 90) status = 'Excellent';
-    else if (overallScore >= 75) status = 'Good';
-    else if (overallScore >= 60) status = 'Needs Improvement';
-    else status = 'Requires Major Improvements';
-
-    auditData.overallScore = overallScore;
-    auditData.status = status;
-    auditData.editorialDisclaimer =
-      "This score is WriteFlow AI's editorial assessment, NOT an official Google score, Google ranking factor measurement or guarantee of ranking.";
-
-    // Re-tally check counts
-    let passed = 0;
-    let partial = 0;
-    let missing = 0;
-    let total = 0;
-
-    if (Array.isArray(auditData.categories)) {
-      for (const cat of auditData.categories) {
-        if (Array.isArray(cat.checks)) {
-          for (const chk of cat.checks) {
-            total++;
-            if (chk.status === 'Present') passed++;
-            else if (chk.status === 'Partially Present') partial++;
-            else if (chk.status === 'Missing') missing++;
-          }
-        }
-      }
-    }
-
-    auditData.counts = {
-      passedChecks: passed,
-      partiallyPassedChecks: partial,
-      missingChecks: missing,
-      totalChecks: total
-    };
+    const auditData = safeParseGeminiAuditJson(rawContent);
 
     // Process re-analysis comparison if previous audit exists
     if (previousAudit && typeof previousAudit.overallScore === 'number') {
       const prevScore = previousAudit.overallScore;
-      const diff = overallScore - prevScore;
+      const diff = auditData.overallScore - prevScore;
       auditData.comparison = {
         isReanalysis: true,
         previousScore: prevScore,
@@ -1186,10 +792,6 @@ REMINDER: Return ONLY a single valid JSON object following the required schema. 
     return auditData;
   }
 
-  /**
-   * AI-Assisted Section Fix Feature
-   * Rewrites an identified section according to an audit recommendation while preserving tone and meaning.
-   */
   async improveSection(payload) {
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey || !apiKey.trim()) {
