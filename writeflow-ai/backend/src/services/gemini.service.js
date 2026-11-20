@@ -9,11 +9,140 @@
  * Stateless, zero-database architecture.
  */
 
-import { sanitizeBlogMarkdown } from '../utils/sanitizer.js';
+import { sanitizeBlogMarkdown, ContentDeduplicator } from '../utils/sanitizer.js';
 import { extractBriefConstraints, validateBlogOutput } from '../utils/qualityValidator.js';
 import { safeParseGeminiAuditJson } from '../utils/auditParser.js';
 
-export { sanitizeBlogMarkdown, extractBriefConstraints, validateBlogOutput, safeParseGeminiAuditJson };
+/**
+ * Redacts sensitive API keys, bearer tokens, and internal filesystem paths from error messages and logs.
+ */
+export function redactSensitiveInfo(text) {
+  if (!text || typeof text !== 'string') return '';
+  return text
+    .replace(/AIza[0-9A-Za-z-_]{35}/g, '[REDACTED_API_KEY]')
+    .replace(/key=([a-zA-Z0-9_\-]+)/g, 'key=[REDACTED_API_KEY]')
+    .replace(/(?:sk-|Bearer\s+)[a-zA-Z0-9_\-]{20,}/g, '[REDACTED_KEY]')
+    .replace(/\b(?:[C-Z]:\\[^\n\r]+|\/(?:Users|home|var|tmp|etc)\/[^\n\r]+)\b/g, '[INTERNAL_PATH]')
+    .replace(/\s+at\s+.*:\d+:\d+/g, '');
+}
+
+/**
+ * Maps raw backend or AI provider errors into structured, user-friendly responses.
+ * Guarantees zero leakage of API keys, stack traces, or internal server paths.
+ */
+export function formatUserFriendlyError(errOrDiagnosis, statusCode = 502) {
+  const raw = redactSensitiveInfo(typeof errOrDiagnosis === 'string' ? errOrDiagnosis : errOrDiagnosis?.message || '');
+  const rawLower = raw.toLowerCase();
+
+  // 1. Safety Filter Blocked
+  if (rawLower.includes('safety') || statusCode === 422) {
+    return {
+      error: 'Content Safety Blocked',
+      code: 'SAFETY_BLOCKED',
+      statusCode: 422,
+      message: 'The blog generation request was blocked by AI safety guidelines. Please review and adjust any sensitive or restricted terminology in your topic, keywords, or instructions and try again.'
+    };
+  }
+
+  // 2. Rate Limit or Quota Exceeded
+  if (
+    statusCode === 429 ||
+    rawLower.includes('quota') ||
+    rawLower.includes('resource_exhausted') ||
+    rawLower.includes('rate limit') ||
+    rawLower.includes('too many requests')
+  ) {
+    return {
+      error: 'AI Rate Limit Exceeded',
+      code: 'RATE_LIMIT_EXCEEDED',
+      statusCode: 429,
+      message: 'The Gemini AI service is experiencing high demand or quota limits. Please wait a moment and try again.'
+    };
+  }
+
+  // 3. API Key Missing or Unauthorized
+  if (
+    statusCode === 401 ||
+    statusCode === 403 ||
+    rawLower.includes('api key') ||
+    rawLower.includes('unauthorized') ||
+    rawLower.includes('forbidden') ||
+    rawLower.includes('auth')
+  ) {
+    return {
+      error: 'Authentication Error',
+      code: 'AUTHENTICATION_REQUIRED',
+      statusCode: statusCode === 403 ? 403 : 401,
+      message: 'AI service authorization failed. Please verify that your Gemini API key is valid and configured in the backend environment.'
+    };
+  }
+
+  // 4. Network Timeout
+  if (
+    statusCode === 504 ||
+    rawLower.includes('timeout') ||
+    rawLower.includes('timed out') ||
+    rawLower.includes('aborted') ||
+    rawLower.includes('aborterror')
+  ) {
+    return {
+      error: 'Generation Timeout',
+      code: 'TIMEOUT',
+      statusCode: 504,
+      message: 'The generation request timed out while generating your comprehensive article. Please try again.'
+    };
+  }
+
+  // 5. Empty Response / Candidate Failure
+  if (
+    rawLower.includes('empty response') ||
+    rawLower.includes('empty candidate') ||
+    rawLower.includes('no usable text') ||
+    rawLower.includes('empty parts')
+  ) {
+    return {
+      error: 'Empty Generation Response',
+      code: 'EMPTY_RESPONSE',
+      statusCode: 502,
+      message: 'The AI model returned an empty response candidate. Please refine your blog topic or search intent and try again.'
+    };
+  }
+
+  // 6. Temporary Provider / Server Error
+  if (statusCode >= 500) {
+    return {
+      error: 'AI Service Unavailable',
+      code: 'SERVICE_UNAVAILABLE',
+      statusCode,
+      message: 'The Google Gemini service is temporarily unavailable. Please retry in a few moments.'
+    };
+  }
+
+  // 7. General Client Validation Error
+  if (statusCode === 400) {
+    return {
+      error: 'Validation Error',
+      code: 'INVALID_REQUEST',
+      statusCode: 400,
+      message: raw.length > 5 && raw.length < 150 ? raw : 'The blog generation request was invalid. Please check your topic and keywords.'
+    };
+  }
+
+  return {
+    error: 'Generation Error',
+    code: 'GENERATION_FAILED',
+    statusCode: statusCode || 502,
+    message: 'An error occurred while generating the blog article. Please try again.'
+  };
+}
+
+export {
+  sanitizeBlogMarkdown,
+  ContentDeduplicator,
+  extractBriefConstraints,
+  validateBlogOutput,
+  safeParseGeminiAuditJson
+};
 
 /**
  * Computes section-by-section word count guidance and targets based on user input.
@@ -52,87 +181,257 @@ function getWordCountGuidance(desiredWordCount) {
 }
 
 /**
+ * Resolves the Google Gemini API key from standard and fallback environment variables.
+ */
+export function getGeminiApiKey() {
+  return (
+    process.env.GEMINI_API_KEY ||
+    process.env.GOOGLE_API_KEY ||
+    process.env.GEMINI_KEY ||
+    process.env.GOOGLE_GEMINI_API_KEY ||
+    process.env.VITE_GEMINI_API_KEY ||
+    ''
+  ).trim();
+}
+
+/**
+ * Safely extracts concatenated text from a Google Gemini response payload.
+ * Handles single-part, multi-part, and returns empty string if blocked or empty.
+ */
+export function extractTextFromGeminiResponse(data) {
+  if (!data) return '';
+  if (Array.isArray(data.candidates) && data.candidates.length > 0) {
+    for (const candidate of data.candidates) {
+      if (!candidate) continue;
+      if (candidate.content && Array.isArray(candidate.content.parts)) {
+        const partsText = candidate.content.parts
+          .map((p) => (typeof p === 'string' ? p : p.text || ''))
+          .filter(Boolean)
+          .join('');
+        if (partsText && partsText.trim().length > 0) {
+          return partsText;
+        }
+      }
+      if (typeof candidate.text === 'string' && candidate.text.trim().length > 0) {
+        return candidate.text;
+      }
+    }
+  }
+  if (typeof data.text === 'string' && data.text.trim().length > 0) {
+    return data.text;
+  }
+  return '';
+}
+
+/**
+ * Analyzes a Gemini response when text extraction yields no usable text.
+ * Examines finishReason, promptFeedback, safety ratings, and returns a human-readable diagnosis.
+ */
+export function inspectGeminiResponseDiagnosis(data) {
+  if (!data || typeof data !== 'object') {
+    return 'No response object received from Gemini API.';
+  }
+
+  // Check prompt-level blocks
+  if (data.promptFeedback) {
+    const blockReason = data.promptFeedback.blockReason;
+    if (blockReason) {
+      if (blockReason === 'SAFETY') {
+        const rating = data.promptFeedback.safetyRatings?.find((r) => r.blocked || r.probability === 'HIGH' || r.probability === 'MEDIUM');
+        const category = rating?.category ? ` (${rating.category})` : '';
+        return `Gemini blocked the prompt due to safety policy${category}.`;
+      }
+      return `Gemini prompt was blocked (Reason: ${blockReason}).`;
+    }
+  }
+
+  // Check candidate-level status
+  if (!data.candidates || !Array.isArray(data.candidates) || data.candidates.length === 0) {
+    return 'Gemini API returned an empty response with no candidate objects.';
+  }
+
+  const candidate = data.candidates[0];
+  const finishReason = candidate?.finishReason;
+
+  if (finishReason) {
+    if (finishReason === 'SAFETY') {
+      const rating = candidate.safetyRatings?.find((r) => r.blocked || r.probability === 'HIGH' || r.probability === 'MEDIUM');
+      const category = rating?.category ? ` (${rating.category})` : '';
+      return `Generation stopped by Gemini safety filter${category}. Try rephrasing any sensitive technical keywords.`;
+    }
+    if (finishReason === 'RECITATION') {
+      return 'Generation stopped by Gemini recitation filter (copyright/verbatim match).';
+    }
+    if (finishReason === 'MAX_TOKENS') {
+      return 'Generation exceeded the maximum output token limit before completing.';
+    }
+    if (finishReason === 'BLOCKLIST' || finishReason === 'PROHIBITED_CONTENT') {
+      return `Generation stopped due to Gemini content policy (${finishReason}).`;
+    }
+    if (finishReason !== 'STOP') {
+      return `Generation stopped prematurely by Gemini (finishReason: ${finishReason}).`;
+    }
+  }
+
+  if (!candidate.content) {
+    return 'Candidate object is missing content structure.';
+  }
+
+  if (!candidate.content.parts || candidate.content.parts.length === 0) {
+    return 'Candidate content contains an empty parts array.';
+  }
+
+  return 'Candidate parts did not contain any text.';
+}
+
+/**
+ * Resilient JSON parser for generated blog content.
+ * Handles clean JSON, markdown code-fences, substring braces, and direct markdown fallback.
+ */
+export function safeParseBlogJson(rawText) {
+  if (!rawText || typeof rawText !== 'string') return null;
+  let clean = rawText.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
+
+  // 1. Direct JSON parse
+  try {
+    const parsed = JSON.parse(clean);
+    if (parsed && typeof parsed === 'object') return parsed;
+  } catch (_) {}
+
+  // 2. Extract JSON between first '{' and last '}'
+  const firstBrace = clean.indexOf('{');
+  const lastBrace = clean.lastIndexOf('}');
+  if (firstBrace !== -1 && lastBrace > firstBrace) {
+    const candidate = clean.substring(firstBrace, lastBrace + 1);
+    try {
+      const parsed = JSON.parse(candidate);
+      if (parsed && typeof parsed === 'object') return parsed;
+    } catch (_) {}
+  }
+
+  // 3. Truncated JSON recovery (for MAX_TOKENS responses cut off mid-stream)
+  if (clean.includes('"content_markdown"') || clean.includes('"title"')) {
+    try {
+      let repaired = clean;
+      const quoteCount = (repaired.match(/(?<!\\)"/g) || []).length;
+      if (quoteCount % 2 !== 0) {
+        repaired += '"';
+      }
+      const openBraces = (repaired.match(/\{/g) || []).length;
+      const closeBraces = (repaired.match(/\}/g) || []).length;
+      for (let i = 0; i < openBraces - closeBraces; i++) {
+        repaired += '}';
+      }
+      const parsed = JSON.parse(repaired);
+      if (parsed && typeof parsed === 'object' && parsed.content_markdown) return parsed;
+    } catch (_) {}
+
+    // Regex extraction fallback for truncated content_markdown
+    const contentMatch = clean.match(/"content_markdown"\s*:\s*"([\s\S]*?)(?:",\s*"|"$|\n\s*"|$)/);
+    const titleMatch = clean.match(/"title"\s*:\s*"([^"\n]+)"/);
+    if (contentMatch && contentMatch[1]) {
+      const unescaped = contentMatch[1]
+        .replace(/\\n/g, '\n')
+        .replace(/\\r/g, '\r')
+        .replace(/\\t/g, '\t')
+        .replace(/\\"/g, '"')
+        .replace(/\\\\/g, '\\');
+      return {
+        title: titleMatch ? titleMatch[1].trim() : 'Generated Article',
+        content_markdown: unescaped,
+        faqs: []
+      };
+    }
+  }
+
+  // 4. Fallback: if markdown returned directly
+  if (clean.startsWith('#') || clean.includes('## ')) {
+    const titleMatch = clean.match(/^#\s+(.+)$/m);
+    return {
+      title: titleMatch ? titleMatch[1].trim() : 'Generated Article',
+      content_markdown: clean,
+      faqs: []
+    };
+  }
+
+  return null;
+}
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function fetchWithTimeout(url, options = {}, timeoutMs = 45000) {
+  const controller = new AbortController();
+  const id = setTimeout(() => controller.abort(new Error(`Request timed out after ${timeoutMs}ms`)), timeoutMs);
+  const signal = options.signal || controller.signal;
+
+  return fetch(url, { ...options, signal })
+    .finally(() => clearTimeout(id));
+}
+
+function isRetryableStatusCode(status) {
+  return status === 429 || status === 500 || status === 502 || status === 503 || status === 504;
+}
+
+function isRetryableError(err) {
+  if (!err) return false;
+  const name = err.name || '';
+  const msg = (err.message || '').toLowerCase();
+  return (
+    name === 'AbortError' ||
+    msg.includes('timeout') ||
+    msg.includes('timed out') ||
+    msg.includes('econnreset') ||
+    msg.includes('etimedout') ||
+    msg.includes('fetch failed')
+  );
+}
+
+/**
  * Dynamically queries Google's ModelService.ListModels across v1 & v1beta
  * Supports native system_instruction with automatic fallback.
+ * Validates candidates for non-empty text, handles permissive safety defaults,
+ * executes limited exponential backoff only for retryable errors,
+ * and automatically cascades across models if an empty candidate is returned.
  */
 async function callGeminiWithAutoDiscovery(apiKey, requestPayload) {
   const userSpecifiedModel = process.env.GEMINI_MODEL
     ? process.env.GEMINI_MODEL.trim().replace(/^models\//, '')
     : null;
 
-  const discoveryVersions = ['v1', 'v1beta'];
-  const discoveredPairs = [];
+  // Permissive safety thresholds to prevent false positives on technical terminology
+  const defaultSafetySettings = [
+    { category: 'HARM_CATEGORY_HARASSMENT', threshold: 'BLOCK_ONLY_HIGH' },
+    { category: 'HARM_CATEGORY_HATE_SPEECH', threshold: 'BLOCK_ONLY_HIGH' },
+    { category: 'HARM_CATEGORY_SEXUALLY_EXPLICIT', threshold: 'BLOCK_ONLY_HIGH' },
+    { category: 'HARM_CATEGORY_DANGEROUS_CONTENT', threshold: 'BLOCK_ONLY_HIGH' }
+  ];
 
-  for (const apiVer of discoveryVersions) {
-    try {
-      const listUrl = `https://generativelanguage.googleapis.com/${apiVer}/models?key=${apiKey.trim()}`;
-      const res = await fetch(listUrl, { method: 'GET' });
-
-      if (res.ok) {
-        const listData = await res.json();
-        const models = Array.isArray(listData.models) ? listData.models : [];
-        const contentModels = models
-          .filter(
-            (m) =>
-              Array.isArray(m.supportedGenerationMethods) &&
-              m.supportedGenerationMethods.includes('generateContent')
-          )
-          .map((m) => m.name.replace(/^models\//, ''));
-
-        if (contentModels.length > 0) {
-          if (userSpecifiedModel && contentModels.includes(userSpecifiedModel)) {
-            discoveredPairs.push({ model: userSpecifiedModel, apiVersion: apiVer });
-          }
-
-          const preferences = [
-            'gemini-1.5-flash',
-            'gemini-1.5-flash-latest',
-            'gemini-1.5-pro',
-            'gemini-1.5-pro-latest',
-            'gemini-2.0-flash',
-            'gemini-2.0-flash-exp',
-            'gemini-pro'
-          ];
-
-          for (const pref of preferences) {
-            if (contentModels.includes(pref)) {
-              discoveredPairs.push({ model: pref, apiVersion: apiVer });
-            }
-          }
-
-          for (const m of contentModels) {
-            if (!discoveredPairs.some((p) => p.model === m && p.apiVersion === apiVer)) {
-              discoveredPairs.push({ model: m, apiVersion: apiVer });
-            }
-          }
-        }
-      }
-    } catch (_) {}
+  const payloadWithSafety = {
+    safetySettings: defaultSafetySettings,
+    ...requestPayload
+  };
+  if (requestPayload.safetySettings) {
+    payloadWithSafety.safetySettings = requestPayload.safetySettings;
   }
 
-  const staticFallbacks = [
-    ...(userSpecifiedModel
-      ? [
-          { model: userSpecifiedModel, apiVersion: 'v1' },
-          { model: userSpecifiedModel, apiVersion: 'v1beta' }
-        ]
-      : []),
-    { model: 'gemini-1.5-flash', apiVersion: 'v1' },
+  // Canonical high-speed modern models that natively support v1beta, system_instruction, and JSON/Markdown modes.
+  // Prioritizes v1beta models directly without listModels GET latency (saving 12-24s per request).
+  const primaryCandidates = [
+    ...(userSpecifiedModel ? [{ model: userSpecifiedModel, apiVersion: 'v1beta' }] : []),
     { model: 'gemini-1.5-flash', apiVersion: 'v1beta' },
-    { model: 'gemini-1.5-flash-latest', apiVersion: 'v1beta' },
-    { model: 'gemini-1.5-pro', apiVersion: 'v1' },
     { model: 'gemini-1.5-pro', apiVersion: 'v1beta' },
     { model: 'gemini-2.0-flash', apiVersion: 'v1beta' },
-    { model: 'gemini-2.0-flash-exp', apiVersion: 'v1beta' },
-    { model: 'gemini-1.5-flash-8b', apiVersion: 'v1' },
-    { model: 'gemini-1.5-flash-8b', apiVersion: 'v1beta' },
-    { model: 'gemini-pro', apiVersion: 'v1' },
-    { model: 'gemini-pro', apiVersion: 'v1beta' }
+    { model: 'gemini-1.5-flash-latest', apiVersion: 'v1beta' },
+    { model: 'gemini-1.5-pro-latest', apiVersion: 'v1beta' },
+    ...(userSpecifiedModel ? [{ model: userSpecifiedModel, apiVersion: 'v1' }] : []),
+    { model: 'gemini-1.5-flash', apiVersion: 'v1' }
   ];
 
   const candidateList = [];
   const visited = new Set();
-  for (const item of [...discoveredPairs, ...staticFallbacks]) {
+  for (const item of primaryCandidates) {
     const key = `${item.apiVersion}:${item.model}`;
     if (!visited.has(key)) {
       visited.add(key);
@@ -141,71 +440,175 @@ async function callGeminiWithAutoDiscovery(apiKey, requestPayload) {
   }
 
   let lastError = null;
+  let lastStatusCode = 502;
+  const timeoutMs = 28000; // 28s per attempt to stay safely within Vercel execution limits
 
   for (const { model, apiVersion } of candidateList) {
-    try {
-      const endpoint = `https://generativelanguage.googleapis.com/${apiVersion}/models/${model}:generateContent?key=${apiKey.trim()}`;
+    const endpoint = `https://generativelanguage.googleapis.com/${apiVersion}/models/${model}:generateContent?key=${apiKey.trim()}`;
+    const maxRetries = 1; // 1 quick retry for transient errors
 
-      const response = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(requestPayload)
-      });
-
-      if (response.ok) {
-        const data = await response.json();
-        return { success: true, data, usedModel: model, apiVersion };
-      }
-
-      const errText = await response.text();
-
-      // Check if model rejected system_instruction (backward compatibility)
-      if (response.status === 400 && requestPayload.system_instruction) {
-        const errLower = (errText || '').toLowerCase();
-        if (errLower.includes('system_instruction') || errLower.includes('system instruction')) {
-          const fallbackPayload = {
-            ...requestPayload,
-            contents: [
-              {
-                role: 'user',
-                parts: [
-                  {
-                    text: `${requestPayload.system_instruction.parts[0].text}\n\n---\n\n${requestPayload.contents[0].parts[0].text}`
-                  }
-                ]
-              }
-            ]
-          };
-          delete fallbackPayload.system_instruction;
-          const retryRes = await fetch(endpoint, {
+    for (let retryCount = 0; retryCount <= maxRetries; retryCount++) {
+      try {
+        const response = await fetchWithTimeout(
+          endpoint,
+          {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify(fallbackPayload)
-          });
-          if (retryRes.ok) {
-            const data = await retryRes.json();
-            return { success: true, data, usedModel: model, apiVersion };
+            body: JSON.stringify(payloadWithSafety)
+          },
+          timeoutMs
+        );
+
+        if (response.ok) {
+          const data = await response.json();
+          const extractedText = extractTextFromGeminiResponse(data);
+
+          if (extractedText && extractedText.trim().length > 0) {
+            return { success: true, data, rawContent: extractedText, usedModel: model, apiVersion };
+          }
+
+          // Response returned HTTP 200 but candidate text is empty
+          const diagnosis = inspectGeminiResponseDiagnosis(data);
+          console.warn(`[Gemini AutoDiscovery] Model ${model} on ${apiVersion} returned 200 OK without usable text: ${redactSensitiveInfo(diagnosis)}`);
+
+          // If blocked by SAFETY, do NOT retry!
+          const isSafety = data?.candidates?.[0]?.finishReason === 'SAFETY' || data?.promptFeedback?.blockReason === 'SAFETY';
+          if (isSafety) {
+            lastError = `Model ${model} on ${apiVersion}: ${diagnosis}`;
+            lastStatusCode = 422;
+            return { success: false, error: lastError, statusCode: 422, isSafety: true };
+          }
+
+          // If responseMimeType was 'application/json' and produced empty candidate,
+          // immediately retry WITHOUT responseMimeType on this endpoint (Markdown mode).
+          // For 1500+ word articles, raw Markdown mode bypasses JSON constraint stalls completely.
+          if (payloadWithSafety.generationConfig?.responseMimeType) {
+            try {
+              const noJsonPayload = {
+                ...payloadWithSafety,
+                generationConfig: {
+                  ...payloadWithSafety.generationConfig
+                }
+              };
+              delete noJsonPayload.generationConfig.responseMimeType;
+
+              const retryRes = await fetchWithTimeout(
+                endpoint,
+                {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify(noJsonPayload)
+                },
+                timeoutMs
+              );
+
+              if (retryRes.ok) {
+                const retryData = await retryRes.json();
+                const retryText = extractTextFromGeminiResponse(retryData);
+                if (retryText && retryText.trim().length > 0) {
+                  return { success: true, data: retryData, rawContent: retryText, usedModel: model, apiVersion };
+                }
+              }
+            } catch (_) {}
+          }
+
+          lastError = `Model ${model} on ${apiVersion}: ${diagnosis}`;
+          lastStatusCode = 502;
+          break; // Advance to next model candidate
+        }
+
+        const errText = await response.text();
+
+        // Check if model rejected system_instruction or responseMimeType (HTTP 400)
+        if (response.status === 400 && (payloadWithSafety.system_instruction || payloadWithSafety.generationConfig?.responseMimeType)) {
+          const errLower = (errText || '').toLowerCase();
+          if (errLower.includes('system_instruction') || errLower.includes('system instruction') || errLower.includes('responsemimetype')) {
+            const fallbackPayload = {
+              ...payloadWithSafety,
+              generationConfig: {
+                ...payloadWithSafety.generationConfig
+              }
+            };
+            delete fallbackPayload.generationConfig.responseMimeType;
+            if (payloadWithSafety.system_instruction) {
+              const sysText = payloadWithSafety.system_instruction.parts?.[0]?.text || '';
+              const userText = payloadWithSafety.contents?.[0]?.parts?.[0]?.text || '';
+              fallbackPayload.contents = [
+                {
+                  role: 'user',
+                  parts: [{ text: `${sysText}\n\n---\n\n${userText}` }]
+                }
+              ];
+              delete fallbackPayload.system_instruction;
+            }
+
+            const retryRes = await fetchWithTimeout(
+              endpoint,
+              {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(fallbackPayload)
+              },
+              timeoutMs
+            );
+            if (retryRes.ok) {
+              const data = await retryRes.json();
+              const retryText = extractTextFromGeminiResponse(data);
+              if (retryText && retryText.trim().length > 0) {
+                return { success: true, data, rawContent: retryText, usedModel: model, apiVersion };
+              }
+            }
           }
         }
+
+        let parsedErr = null;
+        try {
+          parsedErr = JSON.parse(errText);
+        } catch (_) {}
+
+        lastError =
+          parsedErr?.error?.message ||
+          `Model ${model} on ${apiVersion} returned HTTP ${response.status}: ${response.statusText}`;
+
+        // Non-retryable: API key missing / invalid
+        if (response.status === 400 && (lastError.toLowerCase().includes('api key') || lastError.toLowerCase().includes('api_key'))) {
+          lastStatusCode = 401;
+          return { success: false, error: lastError, statusCode: 401 };
+        }
+        if (response.status === 403) {
+          lastStatusCode = 403;
+          return { success: false, error: lastError, statusCode: 403 };
+        }
+
+        // Retryable: 429, 500, 502, 503, 504 with limited exponential backoff
+        if (isRetryableStatusCode(response.status)) {
+          lastStatusCode = response.status;
+          if (retryCount < maxRetries) {
+            const delay = Math.round(1000 * Math.pow(2, retryCount) + Math.random() * 200);
+            console.warn(`[Gemini API Retry] Model ${model} on ${apiVersion} returned HTTP ${response.status}. Retrying in ${delay}ms...`);
+            await sleep(delay);
+            continue;
+          }
+        } else {
+          lastStatusCode = response.status;
+          break; // Non-retryable status, advance to next model
+        }
+      } catch (err) {
+        lastError = err.message || 'Network request failed';
+        lastStatusCode = isRetryableError(err) ? 504 : 502;
+
+        if (isRetryableError(err) && retryCount < maxRetries) {
+          const delay = Math.round(1000 * Math.pow(2, retryCount) + Math.random() * 200);
+          console.warn(`[Gemini API Network Retry] ${err.name || 'Network Error'} on ${model}. Retrying in ${delay}ms...`);
+          await sleep(delay);
+          continue;
+        }
+        break; // Advance to next model in candidateList
       }
-
-      let parsedErr = null;
-      try {
-        parsedErr = JSON.parse(errText);
-      } catch (_) {}
-
-      lastError =
-        parsedErr?.error?.message ||
-        `Model ${model} on ${apiVersion} returned HTTP ${response.status}: ${response.statusText}`;
-
-      if (response.status === 400 && lastError.toLowerCase().includes('api key')) break;
-      if (response.status === 403) break;
-    } catch (err) {
-      lastError = err.message;
     }
   }
 
-  return { success: false, error: lastError };
+  return { success: false, error: lastError, statusCode: lastStatusCode };
 }
 
 /**
@@ -308,10 +711,10 @@ export class GeminiService {
    * Stage 1: Generates an Editorial Strategy & Section Outline for approval
    */
   async generateOutline(payload) {
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey || !apiKey.trim()) {
-      const err = new Error('GEMINI_API_KEY is not configured in the Backend environment variables.');
-      err.status = 500;
+    const apiKey = getGeminiApiKey();
+    if (!apiKey) {
+      const err = new Error('AI API Key is not configured in backend environment variables.');
+      err.status = 503;
       throw err;
     }
 
@@ -387,11 +790,18 @@ CRITICAL: Return ONLY valid JSON. Adapt the structure specifically to the topic 
 
     const res = await callGeminiWithAutoDiscovery(apiKey, geminiPayload);
     if (!res.success || !res.data) {
-      throw new Error(res.error || 'Failed to generate outline from Gemini.');
+      const err = new Error(res.error || 'Failed to generate outline from Gemini.');
+      err.status = res.statusCode || 502;
+      throw err;
     }
 
-    const raw = res.data.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!raw) throw new Error('Empty outline response.');
+    const raw = res.rawContent || extractTextFromGeminiResponse(res.data);
+    if (!raw) {
+      const diagnosis = inspectGeminiResponseDiagnosis(res.data);
+      const err = new Error(diagnosis || 'Empty outline response received from Gemini API.');
+      err.status = res.statusCode || 502;
+      throw err;
+    }
 
     let clean = raw.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
     try {
@@ -402,18 +812,87 @@ CRITICAL: Return ONLY valid JSON. Adapt the structure specifically to the topic 
       if (fb !== -1 && lb > fb) {
         return JSON.parse(clean.substring(fb, lb + 1));
       }
-      throw new Error('Failed to parse outline JSON.');
+      const err = new Error('Failed to parse outline JSON.');
+      err.status = 502;
+      throw err;
     }
+  }
+
+  /**
+   * Safe Continuation Pass for MAX_TOKENS responses or articles cut off before Conclusion/FAQs.
+   * Prompts Gemini to seamlessly resume and complete the article without duplicating content.
+   */
+  async executeContinuationPass(apiKey, systemInstruction, topic, primaryKeyword, partialMarkdown, existingFaqs = []) {
+    const words = (partialMarkdown || '').trim().split(/\s+/);
+    const trailingWordCount = Math.min(words.length, 150);
+    const trailingContext = words.slice(-trailingWordCount).join(' ');
+
+    const continuationPrompt = `The previous generation reached output limits or was interrupted before completion.
+
+ORIGINAL BRIEF:
+- Topic: ${topic.trim()}
+- Primary Keyword: ${primaryKeyword.trim()}
+
+THE ARTICLE WAS CUT OFF AFTER THIS EXACT TEXT:
+"...${trailingContext}..."
+
+CONTINUATION INSTRUCTIONS:
+1. Continue and complete the article smoothly starting directly from where it was cut off.
+2. Complete the in-progress section, then provide:
+   - Any remaining major H2/H3 body sections needed for exhaustive coverage
+   - Relevant comparison tables, lists, and real-world examples where appropriate
+   - Mandatory '## Conclusion'
+   - Mandatory '## Frequently Asked Questions' (generate between 3 to 10 relevant FAQs) strictly AFTER the conclusion.
+3. Do NOT repeat headings, sentences, or paragraphs already written. Start immediately with the continuation.
+4. Output valid JSON:
+{
+  "continuation_markdown": "Smooth continuation text starting directly after the cut-off point...",
+  "faqs": [
+    { "question": "Relevant question?", "answer": "Concise authoritative answer." }
+  ]
+}`;
+
+    const continuationPayload = {
+      system_instruction: { parts: [{ text: systemInstruction }] },
+      contents: [{ role: 'user', parts: [{ text: continuationPrompt }] }],
+      generationConfig: {
+        temperature: 0.42,
+        topP: 0.92,
+        maxOutputTokens: 8192,
+        responseMimeType: 'application/json'
+      }
+    };
+
+    const contRes = await callGeminiWithAutoDiscovery(apiKey, continuationPayload);
+    if (!contRes.success || !contRes.data) return null;
+
+    const contRaw = contRes.rawContent || extractTextFromGeminiResponse(contRes.data);
+    if (!contRaw) return null;
+
+    let contParsed = null;
+    try {
+      contParsed = JSON.parse(contRaw);
+    } catch (_) {
+      contParsed = safeParseBlogJson(contRaw);
+    }
+
+    const contText = contParsed?.continuation_markdown || contParsed?.content_markdown || contRaw;
+    const newFaqs = Array.isArray(contParsed?.faqs) ? contParsed.faqs : [];
+
+    return {
+      continuationText: typeof contText === 'string' ? contText : '',
+      faqs: newFaqs
+    };
   }
 
   /**
    * Stage 2: Generates the Full Blog Article with Word Count Expansion & Quality Validation
    */
   async generateBlog(payload) {
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey || !apiKey.trim()) {
-      const err = new Error('GEMINI_API_KEY is not configured in the Backend environment variables.');
-      err.status = 500;
+    const apiKey = getGeminiApiKey();
+    if (!apiKey) {
+      const err = new Error('AI API Key is not configured in backend environment variables.');
+      err.status = 503;
       throw err;
     }
 
@@ -514,8 +993,9 @@ CORE EDITORIAL REQUIREMENTS:
 
     let finalBlog = null;
     let lastError = null;
+    let lastStatusCode = 502;
     let retryFeedback = null;
-    const maxAttempts = 3;
+    const maxAttempts = 2; // Capped at 2 to stay well within serverless function timeouts
 
     for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       const secondaryList = Array.isArray(secondaryKeywords)
@@ -586,7 +1066,7 @@ You must regenerate the response now to resolve this:
         generationConfig: {
           temperature: 0.42,
           topP: 0.92,
-          maxOutputTokens: 16384, // Full headroom for 2,000-3,000 words
+          maxOutputTokens: 8192, // Broad compatibility across v1 and v1beta models (~6,000 words headroom)
           responseMimeType: 'application/json'
         }
       };
@@ -595,35 +1075,77 @@ You must regenerate the response now to resolve this:
 
       if (!geminiResult.success || !geminiResult.data) {
         lastError = geminiResult.error || 'Failed to generate content from Google Gemini API.';
+        lastStatusCode = geminiResult.statusCode || 502;
         continue;
       }
 
-      const candidate = geminiResult.data.candidates?.[0];
-      const rawContent = candidate?.content?.parts?.[0]?.text;
+      const rawContent = geminiResult.rawContent || extractTextFromGeminiResponse(geminiResult.data);
 
-      if (!rawContent) {
-        lastError = 'Gemini API returned an empty response candidate.';
+      if (!rawContent || !rawContent.trim()) {
+        const diagnosis = inspectGeminiResponseDiagnosis(geminiResult.data);
+        lastError = diagnosis || 'Gemini API returned an empty response candidate.';
+        lastStatusCode = geminiResult.statusCode || 502;
         continue;
       }
 
-      let cleanJsonStr = rawContent.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
-      let parsed = null;
-      try {
-        parsed = JSON.parse(cleanJsonStr);
-      } catch (_) {
-        const firstBrace = cleanJsonStr.indexOf('{');
-        const lastBrace = cleanJsonStr.lastIndexOf('}');
-        if (firstBrace !== -1 && lastBrace !== -1 && lastBrace > firstBrace) {
-          try {
-            parsed = JSON.parse(cleanJsonStr.substring(firstBrace, lastBrace + 1));
-          } catch (__) {}
-        }
-      }
+      const parsed = safeParseBlogJson(rawContent);
 
       if (!parsed) {
         lastError = 'Failed to parse JSON response from Gemini.';
         retryFeedback = 'Response was not valid JSON.';
+        lastStatusCode = 502;
         continue;
+      }
+
+      // Check whether response was truncated by MAX_TOKENS or missing conclusion/FAQs
+      const firstCandidate = geminiResult.data?.candidates?.[0];
+      const finishReason = firstCandidate?.finishReason;
+      const isMaxTokens = finishReason === 'MAX_TOKENS';
+      const hasConclusion = /##\s+(?:conclusion|final thoughts|wrapping up|summary|final verdict)\b/i.test(parsed.content_markdown || '');
+      const hasFaqs = (Array.isArray(parsed.faqs) && parsed.faqs.length >= 2) || /##\s+(?:frequently asked questions|faqs)\b/i.test(parsed.content_markdown || '');
+
+      if ((isMaxTokens || !hasConclusion || !hasFaqs) && parsed.content_markdown) {
+        console.log(`[Writora AI Continuation] Response truncated (finishReason: ${finishReason || 'EARLY_CUTOFF'}, hasConclusion: ${hasConclusion}, hasFaqs: ${hasFaqs}). Executing safe continuation pass...`);
+        try {
+          const continuationResult = await this.executeContinuationPass(
+            apiKey,
+            systemInstruction,
+            topic,
+            primaryKeyword,
+            parsed.content_markdown,
+            parsed.faqs
+          );
+
+          if (continuationResult && continuationResult.continuationText) {
+            const stitched = `${parsed.content_markdown}\n\n${continuationResult.continuationText}`;
+            parsed.content_markdown = ContentDeduplicator.deduplicateContent(stitched);
+
+            const combinedFaqs = [...(parsed.faqs || []), ...(continuationResult.faqs || [])];
+            const seenQ = new Set();
+            const deduplicatedFaqs = [];
+            for (const item of combinedFaqs) {
+              if (!item || !item.question) continue;
+              const qKey = item.question.toLowerCase().replace(/[^a-z0-9]/g, ' ').trim();
+              if (!seenQ.has(qKey)) {
+                seenQ.add(qKey);
+                deduplicatedFaqs.push(item);
+                if (deduplicatedFaqs.length >= 10) break;
+              }
+            }
+            parsed.faqs = deduplicatedFaqs;
+
+            if (!parsed.meta_title) parsed.meta_title = `${parsed.title || topic.trim()} | Complete Guide`;
+            if (!parsed.meta_description) {
+              const plain = parsed.content_markdown.replace(/[#*`|\[\]]/g, ' ').replace(/\s+/g, ' ').trim();
+              parsed.meta_description = plain.substring(0, 155).trim();
+            }
+            if (!parsed.slug) {
+              parsed.slug = (parsed.title || topic.trim()).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+            }
+          }
+        } catch (contErr) {
+          console.warn('[Writora AI Continuation] Continuation pass skipped due to error:', contErr.message);
+        }
       }
 
       // Run strict editorial output validation
@@ -633,6 +1155,7 @@ You must regenerate the response now to resolve this:
         console.warn(`[Writora AI Validation Attempt ${attempt}/${maxAttempts}] Rejected: ${validation.reason}`);
         retryFeedback = validation.reason;
         lastError = validation.reason;
+        lastStatusCode = 422;
         continue;
       }
 
@@ -659,17 +1182,16 @@ ${parsed.content_markdown}`;
             generationConfig: {
               temperature: 0.45,
               topP: 0.95,
-              maxOutputTokens: 16384,
+              maxOutputTokens: 8192,
               responseMimeType: 'application/json'
             }
           };
 
           const expRes = await callGeminiWithAutoDiscovery(apiKey, expansionPayload);
           if (expRes.success && expRes.data) {
-            const expRaw = expRes.data.candidates?.[0]?.content?.parts?.[0]?.text;
+            const expRaw = expRes.rawContent || extractTextFromGeminiResponse(expRes.data);
             if (expRaw) {
-              const expClean = expRaw.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
-              const expParsed = JSON.parse(expClean);
+              const expParsed = safeParseBlogJson(expRaw);
               if (expParsed && expParsed.content_markdown) {
                 const expWords = expParsed.content_markdown.split(/\s+/).filter(Boolean).length;
                 if (expWords > initialWords) {
@@ -695,7 +1217,7 @@ ${parsed.content_markdown}`;
 
     if (!finalBlog) {
       const err = new Error(lastError || 'Failed to generate publication-ready article meeting strict guidelines.');
-      err.status = 502;
+      err.status = lastStatusCode || 502;
       throw err;
     }
 
@@ -743,10 +1265,10 @@ ${parsed.content_markdown}`;
    * Stage 3: Comprehensive Blog Quality, SEO, E-E-A-T, AEO & Content Quality Audit
    */
   async analyzeBlog(payload) {
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey || !apiKey.trim()) {
-      const err = new Error('GEMINI_API_KEY is not configured in the Backend environment variables.');
-      err.status = 500;
+    const apiKey = getGeminiApiKey();
+    if (!apiKey) {
+      const err = new Error('AI API Key is not configured in backend environment variables.');
+      err.status = 503;
       throw err;
     }
 
@@ -892,13 +1414,17 @@ REMINDER: Return ONLY a single valid JSON object following the required schema. 
 
     const res = await callGeminiWithAutoDiscovery(apiKey, geminiPayload);
     if (!res.success || !res.data) {
-      throw new Error(res.error || 'Failed to analyze blog with Gemini.');
+      const err = new Error(res.error || 'Failed to analyze blog with Gemini.');
+      err.status = res.statusCode || 502;
+      throw err;
     }
 
-    const candidate = res.data.candidates?.[0];
-    const rawContent = candidate?.content?.parts?.[0]?.text;
+    const rawContent = res.rawContent || extractTextFromGeminiResponse(res.data);
     if (!rawContent) {
-      throw new Error('Gemini API returned an empty audit response.');
+      const diagnosis = inspectGeminiResponseDiagnosis(res.data);
+      const err = new Error(diagnosis || 'Gemini API returned an empty audit response.');
+      err.status = res.statusCode || 502;
+      throw err;
     }
 
     const auditData = safeParseGeminiAuditJson(rawContent, content, previousAudit);
@@ -906,10 +1432,10 @@ REMINDER: Return ONLY a single valid JSON object following the required schema. 
   }
 
   async improveSection(payload) {
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey || !apiKey.trim()) {
-      const err = new Error('GEMINI_API_KEY is not configured in the Backend environment variables.');
-      err.status = 500;
+    const apiKey = getGeminiApiKey();
+    if (!apiKey) {
+      const err = new Error('AI API Key is not configured in backend environment variables.');
+      err.status = 503;
       throw err;
     }
 
@@ -982,11 +1508,18 @@ Return ONLY valid JSON.`;
 
     const res = await callGeminiWithAutoDiscovery(apiKey, geminiPayload);
     if (!res.success || !res.data) {
-      throw new Error(res.error || 'Failed to improve section with Gemini.');
+      const err = new Error(res.error || 'Failed to improve section with Gemini.');
+      err.status = res.statusCode || 502;
+      throw err;
     }
 
-    const raw = res.data.candidates?.[0]?.content?.parts?.[0]?.text;
-    if (!raw) throw new Error('Empty improvement response.');
+    const raw = res.rawContent || extractTextFromGeminiResponse(res.data);
+    if (!raw) {
+      const diagnosis = inspectGeminiResponseDiagnosis(res.data);
+      const err = new Error(diagnosis || 'Empty improvement response received from Gemini API.');
+      err.status = res.statusCode || 502;
+      throw err;
+    }
 
     return parseImproveSectionResponse(raw, sectionTitle);
   }

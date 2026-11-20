@@ -62,7 +62,7 @@ const AUDIENCE_SUGGESTIONS = [
 
 const BlogGeneratorForm = ({ initialValues = {}, onSuccess }) => {
   const navigate = useNavigate();
-  const { generateBlog, generateOutline, activeTemplate, clearActiveTemplate } = useBlog();
+  const { generateBlog, generateOutline, activeTemplate, clearActiveTemplate, isGenerating } = useBlog();
 
   // Form State
   const [formData, setFormData] = useState({
@@ -637,6 +637,7 @@ const BlogGeneratorForm = ({ initialValues = {}, onSuccess }) => {
           <button
             type="submit"
             className="btn btn-primary btn-lg"
+            disabled={isGenerating || showProgressModal}
             style={{
               width: '100%',
               padding: '1rem 2rem',
@@ -647,11 +648,21 @@ const BlogGeneratorForm = ({ initialValues = {}, onSuccess }) => {
               alignItems: 'center',
               justifyContent: 'center',
               gap: '10px',
-              cursor: 'pointer'
+              cursor: isGenerating || showProgressModal ? 'not-allowed' : 'pointer',
+              opacity: isGenerating || showProgressModal ? 0.75 : 1
             }}
           >
-            <Sparkles size={20} />
-            <span>Generate My Blog</span>
+            {isGenerating || showProgressModal ? (
+              <>
+                <Loader2 size={20} className="spin" />
+                <span>Generating Blog...</span>
+              </>
+            ) : (
+              <>
+                <Sparkles size={20} />
+                <span>Generate My Blog</span>
+              </>
+            )}
           </button>
         </div>
       </form>

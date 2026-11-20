@@ -58,7 +58,7 @@ export class QualityValidator {
       issues.push('Missing comparison or reference table for long-form guide.');
     }
 
-    const hasFaqs = /##.*(frequently asked questions|faq)/i.test(content) || (blog.faqs && blog.faqs.length >= 3);
+    const hasFaqs = /##.*(frequently asked questions|faq)/i.test(content) || (blogOrContent?.faqs && blogOrContent.faqs.length >= 3);
     if (!hasFaqs) {
       issues.push('Missing relevant FAQ section.');
     }

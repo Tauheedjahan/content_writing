@@ -28,19 +28,22 @@
  */
 export function isAuthorCheck(chk) {
   if (!chk) return false;
-  const name = (typeof chk === 'string' ? chk : chk.name || chk.title || '').toLowerCase();
+  const name = (typeof chk === 'string' ? chk : chk.name || chk.title || chk.checkpoint || '').toLowerCase();
   const reason = (chk.reason || chk.issue || chk.recommendation || '').toLowerCase();
   const dim = (chk.dimension || '').toLowerCase();
+
+  // Specifically check for author bio, author credentials, bylines, or author profiles
+  // Note: Must NOT match "Authoritativeness" or "Authoritative" which are core E-E-A-T pillars evaluating content/citations!
+  if (dim.includes('authoritativeness') || name.includes('authoritative') || reason.includes('authoritative')) {
+    return (
+      /\b(?:author\s+bio|author\s+profile|author\s+byline|author\s+credentials|about\s+the\s+author|author\s+information|author\s+section)\b/i.test(name) ||
+      /\b(?:author\s+bio|author\s+profile|author\s+byline|author\s+credentials|about\s+the\s+author|author\s+information|author\s+section)\b/i.test(reason)
+    );
+  }
+
   return (
-    name.includes('author') ||
-    name.includes('byline') ||
-    name.includes('biography') ||
-    name.includes('author credentials') ||
-    dim.includes('author') ||
-    reason.includes('author bio') ||
-    reason.includes('author credentials') ||
-    reason.includes('author information') ||
-    reason.includes('author name')
+    /\b(?:author|authors|author's|byline|biography)\b/i.test(name) ||
+    /\b(?:author\s+bio|author\s+credentials|author\s+profile|byline|author\s+information)\b/i.test(reason)
   );
 }
 
