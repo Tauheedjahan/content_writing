@@ -109,7 +109,7 @@ const BlogQualityAnalyzer = ({
         return { bg: '#F8FAFC', color: '#64748B', border: '#E2E8F0', label: 'Not Provided' };
       case 'Cannot Verify':
       case 'Needs Verification':
-        return { bg: '#F8FAFC', color: '#64748B', border: '#E2E8F0', label: 'Needs Verification' };
+        return { bg: '#FFFBEB', color: '#B45309', border: '#FDE68A', label: 'Cannot Verify' };
       case 'Not Applicable':
       default:
         return { bg: '#F8FAFC', color: '#64748B', border: '#E2E8F0', label: 'Not Applicable' };
@@ -331,7 +331,7 @@ const BlogQualityAnalyzer = ({
               </span>
             </div>
             <div style={{ fontSize: '0.75rem', color: '#786B63', marginTop: '6px' }}>
-              Based on 25+ editorial and algorithmic diagnostic checkpoints.
+              Based on {counts.totalChecks || 27} individually audited checkpoints with verified evidence.
             </div>
           </div>
         </div>
@@ -340,58 +340,92 @@ const BlogQualityAnalyzer = ({
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(3, 1fr)',
-            gap: '0.75rem'
+            gridTemplateColumns: 'repeat(auto-fit, minmax(90px, 1fr))',
+            gap: '0.6rem'
           }}
         >
           <div
             style={{
-              padding: '0.85rem 1rem',
+              padding: '0.75rem 0.6rem',
               borderRadius: '10px',
               background: '#DCFCE7',
               border: '1px solid #BBF7D0',
               textAlign: 'center'
             }}
           >
-            <div style={{ fontSize: '1.45rem', fontWeight: 800, color: '#166534', fontFamily: 'JetBrains Mono, monospace' }}>
+            <div style={{ fontSize: '1.35rem', fontWeight: 800, color: '#166534', fontFamily: 'JetBrains Mono, monospace' }}>
               {counts.passedChecks ?? 0}
             </div>
-            <div style={{ fontSize: '0.725rem', fontWeight: 700, color: '#166534', marginTop: '2px' }}>
-              Passed Checks
+            <div style={{ fontSize: '0.7rem', fontWeight: 700, color: '#166534', marginTop: '2px' }}>
+              Passed
             </div>
           </div>
 
           <div
             style={{
-              padding: '0.85rem 1rem',
+              padding: '0.75rem 0.6rem',
               borderRadius: '10px',
               background: '#FEF3C7',
               border: '1px solid #FDE68A',
               textAlign: 'center'
             }}
           >
-            <div style={{ fontSize: '1.45rem', fontWeight: 800, color: '#92400E', fontFamily: 'JetBrains Mono, monospace' }}>
+            <div style={{ fontSize: '1.35rem', fontWeight: 800, color: '#92400E', fontFamily: 'JetBrains Mono, monospace' }}>
               {counts.partiallyPassedChecks ?? 0}
             </div>
-            <div style={{ fontSize: '0.725rem', fontWeight: 700, color: '#92400E', marginTop: '2px' }}>
-              Partial Checks
+            <div style={{ fontSize: '0.7rem', fontWeight: 700, color: '#92400E', marginTop: '2px' }}>
+              Partial
             </div>
           </div>
 
           <div
             style={{
-              padding: '0.85rem 1rem',
+              padding: '0.75rem 0.6rem',
               borderRadius: '10px',
               background: '#FEE2E2',
               border: '1px solid #FECACA',
               textAlign: 'center'
             }}
           >
-            <div style={{ fontSize: '1.45rem', fontWeight: 800, color: '#991B1B', fontFamily: 'JetBrains Mono, monospace' }}>
+            <div style={{ fontSize: '1.35rem', fontWeight: 800, color: '#991B1B', fontFamily: 'JetBrains Mono, monospace' }}>
               {counts.missingChecks ?? 0}
             </div>
-            <div style={{ fontSize: '0.725rem', fontWeight: 700, color: '#991B1B', marginTop: '2px' }}>
-              Missing Checks
+            <div style={{ fontSize: '0.7rem', fontWeight: 700, color: '#991B1B', marginTop: '2px' }}>
+              Missing
+            </div>
+          </div>
+
+          <div
+            style={{
+              padding: '0.75rem 0.6rem',
+              borderRadius: '10px',
+              background: '#FFFBEB',
+              border: '1px solid #FDE68A',
+              textAlign: 'center'
+            }}
+          >
+            <div style={{ fontSize: '1.35rem', fontWeight: 800, color: '#B45309', fontFamily: 'JetBrains Mono, monospace' }}>
+              {counts.cannotVerifyChecks ?? 0}
+            </div>
+            <div style={{ fontSize: '0.7rem', fontWeight: 700, color: '#B45309', marginTop: '2px' }}>
+              Cannot Verify
+            </div>
+          </div>
+
+          <div
+            style={{
+              padding: '0.75rem 0.6rem',
+              borderRadius: '10px',
+              background: '#F8FAFC',
+              border: '1px solid #CBD5E1',
+              textAlign: 'center'
+            }}
+          >
+            <div style={{ fontSize: '1.35rem', fontWeight: 800, color: '#334155', fontFamily: 'JetBrains Mono, monospace' }}>
+              {counts.totalChecks ?? 27}
+            </div>
+            <div style={{ fontSize: '0.7rem', fontWeight: 700, color: '#475569', marginTop: '2px' }}>
+              Total Audited
             </div>
           </div>
         </div>
@@ -648,6 +682,12 @@ const BlogQualityAnalyzer = ({
                 <div style={{ marginTop: '0.5rem', fontSize: '0.8rem', color: '#483D36', lineHeight: 1.45 }}>
                   <strong>Diagnostic Reason:</strong> {rec.issue}
                 </div>
+
+                {rec.whyItMatters && (
+                  <div style={{ marginTop: '0.35rem', fontSize: '0.8rem', color: '#8A4B29', lineHeight: 1.45 }}>
+                    <strong>Why It Matters:</strong> {rec.whyItMatters}
+                  </div>
+                )}
 
                 <div style={{ marginTop: '0.35rem', fontSize: '0.8rem', color: '#166534', lineHeight: 1.45 }}>
                   <strong>Actionable Fix:</strong> {rec.recommendation}

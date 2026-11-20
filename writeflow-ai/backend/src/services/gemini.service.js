@@ -367,18 +367,41 @@ CORE EDITORIAL REQUIREMENTS:
    - You must write a substantive, comprehensive article reaching approximately ${guidance.targetWords} words (between ${guidance.toleranceMin} and ${guidance.toleranceMax} words in the article body).
    - To achieve this naturally without filler: write an in-depth introduction (~250 words), at least ${guidance.minSections} major H2 sections with ~${guidance.wordsPerSection} words per section divided into 3 to 5 multi-sentence paragraphs, granular H3 subsections, concrete examples, realistic trade-offs, and technical specifics. Do not abbreviate or summarize.
 
-3. SMART, TOPIC-DEPENDENT TABLES:
-   - Assess whether the topic genuinely benefits from a tabular comparison or dataset summary.
-   - If comparing products/services/tools: generate clean, comprehensive comparison table(s) with meaningful columns (Provider/Tool, Best For, Key Capabilities, Strengths, Limitations, Pricing Model).
-   - If explaining a single concept, tutorial, or narrative where tables add no genuine value: do NOT force a decorative or artificial table.
+3. MANDATORY FINAL ARTICLE STRUCTURE & FAQ PLACEMENT:
+   Every generated article must strictly follow this exact structural sequence:
+   1. Introduction (starts immediately after the H1 title '# [Article Title]')
+   2. Main blog content sections with relevant H2 and H3 headings
+   3. Relevant tables, real-world examples, and structured bullet lists wherever useful
+   4. Conclusion (## Conclusion)
+   5. Frequently Asked Questions (## Frequently Asked Questions)
+   CRITICAL FAQ REQUIREMENTS:
+   - The FAQ section must ALWAYS appear AFTER the conclusion, never before it.
+   - Generate a maximum of 10 FAQs (choose between 3, 5, 7, up to 10 depending on topic relevance).
+   - Generate only questions genuinely relevant to the actual blog topic.
+   - Do not generate unnecessary or repetitive questions just to reach 10.
+   - Answers must be informative, concise (under 60 words each), and accurate.
+   - FAQs should address questions readers are likely to ask; avoid repeating answers already covered in the body.
 
-4. TECHNICAL ACCURACY & ZERO FABRICATION:
+4. SMART, TOPIC-DRIVEN TABLE & LIST ARCHITECTURE (AI DECIDES EVERYTHING):
+   - The AI must autonomously evaluate the topic and search intent to determine whether tables are genuinely beneficial.
+   - No fixed or forced table count:
+     - If comparing products, services, platforms, tools, or pricing models: generate clear, substantive comparison table(s) with actionable columns (e.g., Provider/Tool, Best For, Key Capabilities, Strengths, Limitations, Pricing Model).
+     - If explaining a tutorial, educational concept, or narrative where tabular data adds no true reader value: generate 0 tables rather than forcing decorative or trivial tables.
+     - If multiple distinct sub-comparisons (e.g. Feature Comparison AND Pricing Breakdown) serve reader clarity: generate multiple tables.
+   - Combine with well-structured bullet points and numbered walkthroughs wherever appropriate.
+
+5. TECHNICAL ACCURACY & ZERO FABRICATION:
+   - NEVER INVENT SIMULATED PERFORMANCE TESTING RESULTS OR STATISTICS:
+     * Never write fictional first-person test claims such as "We tested 10,000 requests", "We benchmarked TTFB at 240ms", "Our testing revealed a 99.98% uptime", or "Performance improved by 65%".
+     * Never invent simulated case studies, customer experiences, certifications, or business claims.
+     * If real verified empirical benchmarks are unavailable: DO NOT present simulated claims as verified fact. Instead, explain general architectural behavior and hardware specifications objectively (e.g. "LiteSpeed web server utilizes event-driven architecture to handle concurrent traffic with lower CPU overhead compared to standard Apache").
+     * State clearly when testing was not conducted and explain general architectural behavior instead.
    - Explain server and software technologies clearly (e.g. LiteSpeed vs standard Apache/Nginx, SSD vs NVMe storage, SSL, CDN integration, and Indian data center infrastructure in Mumbai/Bangalore).
    - Accurately explain performance and SEO: Local Indian servers reduce latency and Time to First Byte (TTFB) for domestic visitors, improving Core Web Vitals (LCP/INP) and user experience. Never claim server location in India magically guarantees higher Google rankings on its own.
    - Pricing Transparency: Discuss introductory discounts vs higher renewal costs accurately. If renewal terms or prices vary by billing cycle, state this clearly rather than inventing arbitrary numbers.
    - Include practical migration steps and scalability advice.
 
-5. STRICT OUTPUT RULES:
+6. STRICT OUTPUT RULES:
    - Output ONLY the single valid JSON object.
    - In 'content_markdown', include ONLY the finished article ready for publication.
    - NEVER output internal drafting notes, mental outlines, planning thoughts, self-corrections, word count checks, or conversational filler like "Let's go" or "I need to make sure".
@@ -766,29 +789,7 @@ REMINDER: Return ONLY a single valid JSON object following the required schema. 
       throw new Error('Gemini API returned an empty audit response.');
     }
 
-    const auditData = safeParseGeminiAuditJson(rawContent);
-
-    // Process re-analysis comparison if previous audit exists
-    if (previousAudit && typeof previousAudit.overallScore === 'number') {
-      const prevScore = previousAudit.overallScore;
-      const diff = auditData.overallScore - prevScore;
-      auditData.comparison = {
-        isReanalysis: true,
-        previousScore: prevScore,
-        scoreDiff: diff,
-        resolvedIssues: auditData.comparison?.resolvedIssues || [],
-        remainingIssues: auditData.comparison?.remainingIssues || []
-      };
-    } else {
-      auditData.comparison = {
-        isReanalysis: false,
-        previousScore: null,
-        scoreDiff: 0,
-        resolvedIssues: [],
-        remainingIssues: []
-      };
-    }
-
+    const auditData = safeParseGeminiAuditJson(rawContent, content, previousAudit);
     return auditData;
   }
 

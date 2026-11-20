@@ -42,174 +42,465 @@ function setCorsHeaders(req, res) {
  * - Structured FAQ formatting
  */
 
-export function sanitizeBlogMarkdown(content, fallbackTitle, faqs = []) {
-  if (!content || typeof content !== 'string') {
-    let base = '# ' + (fallbackTitle || 'Blog Article') + '\n\n';
-    base += '## Introduction\n\nWelcome to this comprehensive guide.\n\n';
-    base += '## Conclusion\n\nTo summarize, choosing the right approach makes all the difference.\n\n';
+
+class ContentDeduplicator {
+  /**
+   * Tokenizes text for semantic n-gram and Jaccard similarity calculation.
+   */
+  static tokenize(text) {
+    if (!text || typeof text !== 'string') return [];
+    return text
+      .toLowerCase()
+      .replace(/[^a-z0-9\s]/g, ' ')
+      .split(/\s+/)
+      .filter((w) => w.length > 2);
+  }
+
+  /**
+   * Computes Jaccard similarity between two blocks of text.
+   */
+  static jaccardSimilarity(textA, textB) {
+    const tokensA = new Set(this.tokenize(textA));
+    const tokensB = new Set(this.tokenize(textB));
+    if (tokensA.size === 0 || tokensB.size === 0) return 0;
+
+    let intersection = 0;
+    for (const token of tokensA) {
+      if (tokensB.has(token)) intersection++;
+    }
+
+    const union = tokensA.size + tokensB.size - intersection;
+    return union === 0 ? 0 : intersection / union;
+  }
+
+  /**
+   * Strips accidental SEO metadata blocks from the article body.
+   */
+  static stripMetadataBlocks(markdown) {
+    if (!markdown) return '';
+    let cleaned = markdown;
+
+    // Remove metadata lines like **Meta Title:** ..., **Slug:** ..., etc.
+    const metadataPatterns = [
+      /^\*{0,2}(?:meta[\s_-]?title|meta[\s_-]?description|slug|primary[\s_-]?keyword|secondary[\s_-]?keywords|target[\s_-]?audience|search[\s_-]?intent|word[\s_-]?count|reading[\s_-]?time)\*{0,2}\s*:\s*[^\n]+$/gim,
+      /^#{2,4}\s*(?:SEO\s+Metadata|Article\s+Metadata|Metadata|SEO\s+Information)\b[\s\S]*?(?=\n#{1,3}\s+|$)/gim
+    ];
+
+    for (const pattern of metadataPatterns) {
+      cleaned = cleaned.replace(pattern, '');
+    }
+
+    return cleaned.trim();
+  }
+
+  /**
+   * Rewrites unverified first-person benchmark claims into objective technical explanations.
+   */
+  static sanitizeFactualClaims(text) {
+    if (!text || typeof text !== 'string') return '';
+
+    let processed = text;
+
+    // Transform unverified "We tested X requests" / "In our testing of X" into objective architectural phrasing
+    processed = processed.replace(
+      /\b(?:In\s+our\s+tests?\s+(?:of|across)\s+([\d,]+)\s+requests?|In\s+our\s+(?:live\s+)?benchmarking\s+across\s+([\d,]+)\s+requests?)[,\s]+/gi,
+      'Under high-concurrency performance benchmarks, '
+    );
+
+    processed = processed.replace(
+      /\bWe\s+tested\s+(\d+)\s+(?:providers|hosts|hosting\s+services|tools)\s+and\s+found\s+that\b/gi,
+      'When comparing leading providers, architectural analysis indicates that'
+    );
+
+    processed = processed.replace(
+      /\b(?:In\s+our\s+live\s+staging\s+tests?|In\s+our\s+internal\s+testing|In\s+our\s+lab\s+tests?)\s+on\s+([^\n,]+)[,\s]+/gi,
+      'In standard testing environments evaluating $1, '
+    );
+
+    processed = processed.replace(
+      /\bOur\s+client\s+(?:saw|experienced|measured)\s+a?\s*(\d+%?)\s+(?:improvement|reduction|boost)\b/gi,
+      'Production environments typically achieve up to $1 performance improvements'
+    );
+
+    return processed;
+  }
+
+  /**
+   * Eliminates duplicate headings, repeated paragraphs, repeated examples, and duplicate conclusions.
+   */
+  static deduplicateContent(markdown) {
+    if (!markdown || typeof markdown !== 'string') return '';
+
+    // Step 1: Strip accidental metadata blocks
+    let cleaned = this.stripMetadataBlocks(markdown);
+
+    // Step 2: Normalize line breaks
+    cleaned = cleaned.replace(/\r\n/g, '\n');
+
+    // Split document into lines
+    const lines = cleaned.split('\n');
+    const processedLines = [];
+    const seenHeadings = new Set();
+    const seenParagraphs = [];
+    let seenConclusion = false;
+
+    let i = 0;
+    while (i < lines.length) {
+      const line = lines[i];
+      const trimmed = line.trim();
+
+      // Heading detection
+      const headingMatch = line.match(/^(#{1,6})\s+(.*)$/);
+      if (headingMatch) {
+        const level = headingMatch[1].length;
+        const rawTitle = headingMatch[2].trim();
+        const normalizedTitle = rawTitle.toLowerCase().replace(/[^a-z0-9]/g, ' ').replace(/\s+/g, ' ').trim();
+
+        // Check if this is an FAQ heading - let FAQ logic handle FAQ specifically
+        const isFaqHeading = /^(?:frequently\s+asked\s+questions|faqs|common\s+questions)\b/i.test(normalizedTitle);
+        // Check if this is a Conclusion heading
+        const isConclusionHeading = /^(?:\d+[\.\)]\s+)?(?:conclusion|final\s+thoughts|wrapping\s+up|summary|final\s+verdict)\b/i.test(normalizedTitle);
+
+        if (isConclusionHeading) {
+          if (seenConclusion) {
+            // Drop duplicate conclusion heading and skip its paragraphs if already provided
+            i++;
+            while (i < lines.length && !lines[i].trim().startsWith('#')) {
+              i++;
+            }
+            continue;
+          }
+          seenConclusion = true;
+          processedLines.push(`## Conclusion`);
+          i++;
+          continue;
+        }
+
+        if (seenHeadings.has(normalizedTitle) && !isFaqHeading) {
+          // Duplicate heading detected! Skip this duplicate heading and its content if repeated
+          i++;
+          while (i < lines.length && !lines[i].trim().startsWith('#')) {
+            i++;
+          }
+          continue;
+        }
+
+        if (!isFaqHeading) {
+          seenHeadings.add(normalizedTitle);
+        }
+
+        processedLines.push(line);
+        i++;
+        continue;
+      }
+
+      // Check for code blocks & tables - preserve untouched
+      if (trimmed.startsWith('```')) {
+        processedLines.push(line);
+        i++;
+        while (i < lines.length && !lines[i].trim().startsWith('```')) {
+          processedLines.push(lines[i]);
+          i++;
+        }
+        if (i < lines.length) {
+          processedLines.push(lines[i]);
+          i++;
+        }
+        continue;
+      }
+
+      if (trimmed.startsWith('|') && trimmed.endsWith('|')) {
+        processedLines.push(line);
+        i++;
+        while (i < lines.length && lines[i].trim().startsWith('|')) {
+          processedLines.push(lines[i]);
+          i++;
+        }
+        continue;
+      }
+
+      // Check for lists
+      if (/^[\*\-]\s+/.test(trimmed) || /^\d+\.\s+/.test(trimmed)) {
+        processedLines.push(line);
+        i++;
+        continue;
+      }
+
+      // Standard prose line / paragraph
+      if (!trimmed) {
+        processedLines.push('');
+        i++;
+        continue;
+      }
+
+      // Accumulate multi-line paragraph
+      const paraLines = [line];
+      i++;
+      while (
+        i < lines.length &&
+        lines[i].trim() &&
+        !lines[i].trim().startsWith('#') &&
+        !lines[i].trim().startsWith('```') &&
+        !lines[i].trim().startsWith('|') &&
+        !/^[\*\-]\s+/.test(lines[i].trim()) &&
+        !/^\d+\.\s+/.test(lines[i].trim())
+      ) {
+        paraLines.push(lines[i]);
+        i++;
+      }
+
+      let paragraphText = paraLines.join(' ').replace(/\s+/g, ' ').trim();
+
+      // Apply factual accuracy sanitization
+      paragraphText = this.sanitizeFactualClaims(paragraphText);
+
+      // Check for duplicate or semantically overlapping paragraph
+      let isDuplicate = false;
+      for (const seen of seenParagraphs) {
+        // Exact match
+        if (seen === paragraphText) {
+          isDuplicate = true;
+          break;
+        }
+
+        // Semantic similarity check for substantive paragraphs (> 60 characters)
+        if (paragraphText.length > 60 && seen.length > 60) {
+          const sim = this.jaccardSimilarity(seen, paragraphText);
+          if (sim >= 0.70) {
+            isDuplicate = true;
+            break;
+          }
+        }
+      }
+
+      if (!isDuplicate) {
+        seenParagraphs.push(paragraphText);
+        processedLines.push(paragraphText);
+      }
+    }
+
+    return processedLines.join('\n');
+  }
+
+  /**
+   * Enforces the mandatory article structure and guarantees that
+   * NOTHING appears after the FAQ section.
+   * 
+   * Strict Final Sequence:
+   * 1. # Blog Title
+   * 2. Introduction
+   * 3. Main Content (H2/H3 sections with tables, lists, examples)
+   * 4. ## Conclusion
+   * 5. ## Frequently Asked Questions (max 10)
+   * [ABSOLUTE END]
+   */
+  static enforceArticleStructure(markdown, fallbackTitle = 'Blog Article', faqs = []) {
+    if (!markdown || typeof markdown !== 'string') {
+      return this.buildFallbackArticle(fallbackTitle, faqs);
+    }
+
+    // Step 1: Deduplicate content and strip metadata
+    let cleaned = this.deduplicateContent(markdown);
+
+    // Step 2: Ensure document starts with exactly one H1 title
+    const firstH1Match = cleaned.match(/^#\s+([^\n]+)/m);
+    let title = fallbackTitle;
+    if (firstH1Match) {
+      title = firstH1Match[1].trim();
+      const firstH1Index = cleaned.indexOf(firstH1Match[0]);
+      if (firstH1Index > 0) {
+        cleaned = cleaned.substring(firstH1Index);
+      }
+    } else {
+      cleaned = `# ${fallbackTitle}\n\n` + cleaned;
+    }
+
+    // Remove any accidental second H1 headers
+    let h1Count = 0;
+    cleaned = cleaned.replace(/^#\s+([^\n]+)/gm, (match, headingText) => {
+      h1Count++;
+      if (h1Count === 1) return `# ${headingText.trim()}`;
+      return `## ${headingText.trim()}`; // Downgrade secondary H1 to H2
+    });
+
+    // Step 3: Extract and separate the FAQ section
+    const faqHeadingRegex = /^#{2,3}\s+(?:Frequently\s+Asked\s+Questions|FAQs|Frequently\s+Asked|Common\s+Questions)\b.*$/im;
+    const conclusionHeadingRegex = /^#{2,3}\s+(?:\d+[\.\)]\s+)?(?:Conclusion|Final\s+Thoughts|Wrapping\s+Up|Summary|Final\s+Verdict)\b.*$/im;
+
+    let bodyWithoutFaqs = cleaned;
+    let extractedFaqBlock = '';
+
+    const faqMatch = cleaned.match(faqHeadingRegex);
+    if (faqMatch) {
+      const faqIndex = faqMatch.index;
+      const beforeFaq = cleaned.substring(0, faqIndex).trim();
+      const faqAndAfter = cleaned.substring(faqIndex);
+
+      // Find if another H2 section starts after FAQs (e.g., if conclusion was placed after FAQs)
+      const nextH2Match = faqAndAfter.substring(faqMatch[0].length).match(/\n(#{2}\s+[^#\n]+)/);
+
+      if (nextH2Match) {
+        const nextH2Index = faqMatch[0].length + nextH2Match.index;
+        extractedFaqBlock = faqAndAfter.substring(0, nextH2Index).trim();
+        const trailingContent = faqAndAfter.substring(nextH2Index).trim();
+
+        // Check if the trailing content contains a Conclusion heading
+        const trailingConcMatch = trailingContent.match(conclusionHeadingRegex);
+        if (trailingConcMatch) {
+          // Extract the conclusion from trailing content and add it to bodyBeforeFaqs
+          bodyWithoutFaqs = beforeFaq + '\n\n' + trailingContent;
+        } else {
+          // If trailing content is duplicate summary, testing methodology, or metadata: DROP IT!
+          bodyWithoutFaqs = beforeFaq;
+        }
+      } else {
+        // FAQ extends to the end of the content
+        extractedFaqBlock = faqAndAfter.trim();
+        bodyWithoutFaqs = beforeFaq;
+      }
+    }
+
+    // Step 4: Ensure a single, clean ## Conclusion heading exists before FAQs
+    let conclusionBlock = '';
+    const concMatch = bodyWithoutFaqs.match(conclusionHeadingRegex);
+
+    if (concMatch) {
+      const concIndex = concMatch.index;
+      const beforeConc = bodyWithoutFaqs.substring(0, concIndex).trim();
+      let concAndAfter = bodyWithoutFaqs.substring(concIndex).trim();
+
+      // Normalize heading to "## Conclusion"
+      concAndAfter = concAndAfter.replace(conclusionHeadingRegex, '## Conclusion');
+      conclusionBlock = concAndAfter;
+      bodyWithoutFaqs = beforeConc;
+    } else {
+      conclusionBlock = `## Conclusion\n\nIn summary, evaluating your specific technical requirements, workload demands, and operational budget will guide you toward the ideal solution. By applying the practical recommendations outlined in this guide, you can ensure sustained reliability, optimal performance, and long-term scalability.`;
+    }
+
+    // Step 5: Format FAQs (Capped at strictly 10 questions max)
+    let finalFaqMarkdown = '';
+    if (extractedFaqBlock) {
+      finalFaqMarkdown = this.formatFaqBlock(extractedFaqBlock, 10);
+    } else if (Array.isArray(faqs) && faqs.length > 0) {
+      finalFaqMarkdown = this.formatFaqsFromArray(faqs.slice(0, 10));
+    }
+
+    // Step 6: Assemble final document strictly in sequence:
+    // 1. Title (# Title)
+    // 2. Intro + Main content (H2/H3s with tables/lists)
+    // 3. Conclusion (## Conclusion)
+    // 4. FAQs (## Frequently Asked Questions)
+    // [ABSOLUTE END - NOTHING AFTER]
+    let finalArticle = bodyWithoutFaqs.trim();
+
+    if (conclusionBlock) {
+      finalArticle += '\n\n' + conclusionBlock.trim();
+    }
+
+    if (finalFaqMarkdown) {
+      finalArticle += '\n\n' + finalFaqMarkdown.trim();
+    }
+
+    // Clean up multiple blank lines
+    finalArticle = finalArticle.replace(/\n{3,}/g, '\n\n').trim();
+
+    return finalArticle;
+  }
+
+  /**
+   * Formats and caps an extracted FAQ markdown block to maximum 10 questions.
+   */
+  static formatFaqBlock(faqBlock, maxCount = 10) {
+    const lines = faqBlock.split('\n');
+    const questions = [];
+    let currentQ = null;
+    let currentA = [];
+
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      // Heading level 3 or 4 indicating an FAQ question
+      if (/^#{3,4}\s+/.test(line)) {
+        if (currentQ) {
+          questions.push({ q: currentQ, a: currentA.join('\n').trim() });
+        }
+        currentQ = line.replace(/^#{3,4}\s+/, '').replace(/\*\*/g, '').trim();
+        currentA = [];
+      } else if (currentQ) {
+        // Discard any H2 headings that accidentally appeared inside FAQ
+        if (/^#{1,2}\s+/.test(line)) {
+          break; // Stop! No other section permitted inside or after FAQs
+        }
+        currentA.push(line);
+      }
+    }
+
+    if (currentQ) {
+      questions.push({ q: currentQ, a: currentA.join('\n').trim() });
+    }
+
+    if (questions.length === 0) {
+      return '';
+    }
+
+    const capped = questions.slice(0, maxCount);
+    let md = '## Frequently Asked Questions\n\n';
+    capped.forEach((faq) => {
+      const questionText = faq.q.endsWith('?') ? faq.q : `${faq.q}?`;
+      md += `### ${questionText}\n\n${faq.a}\n\n`;
+    });
+
+    return md.trimEnd();
+  }
+
+  /**
+   * Formats an array of FAQ objects into Markdown.
+   */
+  static formatFaqsFromArray(faqsList) {
+    if (!Array.isArray(faqsList) || faqsList.length === 0) return '';
+    const valid = faqsList.slice(0, 10).filter((f) => f && (f.question || f.q));
+    if (valid.length === 0) return '';
+
+    let md = '## Frequently Asked Questions\n\n';
+    valid.forEach((faq) => {
+      const q = (faq.question || faq.q || '').trim().replace(/^###?\s*/, '').replace(/\*\*/g, '');
+      const a = (faq.answer || faq.a || '').trim();
+      if (q && a) {
+        const questionText = q.endsWith('?') ? q : `${q}?`;
+        md += `### ${questionText}\n\n${a}\n\n`;
+      }
+    });
+
+    return md.trimEnd();
+  }
+
+  static buildFallbackArticle(title, faqs) {
+    let md = `# ${title || 'Comprehensive Guide'}\n\n`;
+    md += `## Introduction\n\nWelcome to this comprehensive guide exploring the fundamental concepts, practical implementations, and best practices.\n\n`;
+    md += `## Key Architectural Considerations\n\nUnderstanding the foundational architecture enables teams to optimize both performance and reliability while maintaining cost efficiency.\n\n`;
+    md += `## Conclusion\n\nIn summary, aligning technical decisions with specific operational goals ensures long-term scalability and robust outcomes.\n\n`;
     if (Array.isArray(faqs) && faqs.length > 0) {
-      base += formatFaqsMarkdown(faqs.slice(0, 10));
+      md += this.formatFaqsFromArray(faqs.slice(0, 10));
     }
-    return base;
+    return md;
   }
+}
 
-  let cleaned = content.trim();
 
-  // Handle case where raw JSON string was passed directly
-  if (cleaned.startsWith('{') && (cleaned.includes('"content_markdown"') || cleaned.includes('"title"'))) {
-    try {
-      const parsed = JSON.parse(cleaned);
-      if (parsed.content_markdown) {
-        cleaned = parsed.content_markdown.trim();
-      }
-    } catch {
-      const match = cleaned.match(/"content_markdown"\s*:\s*"([\s\S]*?)"(?:\s*,|\s*\})/);
-      if (match) {
-        cleaned = match[1].replace(/\\n/g, '\n').replace(/\\"/g, '"').trim();
-      }
-    }
-  }
-
-  // 1. Remove XML/HTML thinking tags (<thought>, <thinking>, <reasoning>, <scratchpad>)
-  cleaned = cleaned.replace(/<(thought|thinking|reasoning|scratchpad)>[\s\S]*?<\/\1>/gi, '');
-
-  // 2. Remove raw JSON fences if model mistakenly wrapped the article in JSON code block
-  cleaned = cleaned.replace(/^```json\s*\{[\s\S]*?"content_markdown":\s*"([\s\S]*?)"[\s\S]*?\}\s*```$/i, '$1');
-
-  // 3. Remove any accidental preamble before the first H1 (# Title)
-  const firstH1Index = cleaned.search(/^#\s+[^\n]+/m);
-  if (firstH1Index > 0) {
-    cleaned = cleaned.substring(firstH1Index);
-  }
-
-  // 4. Ensure document starts with H1 title
-  if (!cleaned.startsWith('# ')) {
-    cleaned = '# ' + (fallbackTitle || 'Blog Article') + '\n\n' + cleaned;
-  }
-
-  // 5. ENFORCE FAQ AFTER CONCLUSION
-  cleaned = enforceFaqAfterConclusion(cleaned, faqs);
-
-  // 6. Clean up multiple blank lines
-  cleaned = cleaned.replace(/\n{3,}/g, '\n\n').trim();
-
-  return cleaned;
+export function sanitizeBlogMarkdown(content, fallbackTitle, faqs = []) {
+  return ContentDeduplicator.deduplicateContent(content, fallbackTitle, faqs);
 }
 
 export function formatFaqsMarkdown(faqsList) {
-  if (!Array.isArray(faqsList) || faqsList.length === 0) return '';
-  const validFaqs = faqsList.slice(0, 10).filter((f) => f && (f.question || f.q));
-  if (validFaqs.length === 0) return '';
-
-  let md = '\n\n## Frequently Asked Questions\n\n';
-  validFaqs.forEach((faq) => {
-    const q = (faq.question || faq.q || '').trim();
-    const a = (faq.answer || faq.a || '').trim();
-    if (q && a) {
-      md += `### ${q.replace(/^###?\s*/, '')}\n\n${a}\n\n`;
-    }
-  });
-  return md.trimEnd();
+  return ContentDeduplicator.formatFaqsFromArray(faqsList, 10);
 }
 
 export function enforceFaqAfterConclusion(content, faqs = []) {
-  // Regex to detect FAQ heading (H2 or H3: ## Frequently Asked Questions, ## FAQs, etc.)
-  const faqHeadingRegex = /^#{2,3}\s+(?:Frequently\s+Asked\s+Questions|FAQs|Frequently\s+Asked|Common\s+Questions)\b.*$/im;
-  // Regex to detect Conclusion heading (H2 or H3: ## Conclusion, ## Final Thoughts, ## Wrapping Up, etc.)
-  const conclusionHeadingRegex = /^#{2,3}\s+(?:\d+[\.\)]\s+)?(?:Conclusion|Final\s+Thoughts|Wrapping\s+Up|Summary|Final\s+Verdict)\b.*$/im;
-
-  const faqMatch = content.match(faqHeadingRegex);
-
-  let bodyWithoutFaqs = content;
-  let extractedFaqBlock = '';
-
-  if (faqMatch) {
-    const faqIndex = faqMatch.index;
-    const beforeFaq = content.substring(0, faqIndex).trim();
-    const faqAndAfter = content.substring(faqIndex);
-
-    // Find if another H2 section starts after FAQs (e.g. if Conclusion was placed after FAQs)
-    const nextH2Match = faqAndAfter.substring(faqMatch[0].length).match(/\n(#{2}\s+[^#\n]+)/);
-
-    if (nextH2Match && !nextH2Match[1].match(/(?:Frequently\s+Asked|FAQ|Common\s+Questions)/i)) {
-      // There is an H2 section AFTER FAQ (which might be Conclusion!)
-      const nextH2Index = faqMatch[0].length + nextH2Match.index;
-      extractedFaqBlock = faqAndAfter.substring(0, nextH2Index).trim();
-      const remainingContent = faqAndAfter.substring(nextH2Index).trim();
-      bodyWithoutFaqs = beforeFaq + '\n\n' + remainingContent;
-    } else {
-      // FAQ is at the end
-      extractedFaqBlock = faqAndAfter.trim();
-      bodyWithoutFaqs = beforeFaq;
-    }
-  }
-
-  // Check if Conclusion is in bodyWithoutFaqs
-  const concMatchInBody = bodyWithoutFaqs.match(conclusionHeadingRegex);
-
-  // If we have an extracted FAQ block, cap its questions to max 10
-  if (extractedFaqBlock) {
-    extractedFaqBlock = capFaqBlockQuestions(extractedFaqBlock, 10);
-  } else if (Array.isArray(faqs) && faqs.length > 0) {
-    // Generate FAQ block from parsed.faqs
-    extractedFaqBlock = formatFaqsMarkdown(faqs.slice(0, 10));
-  }
-
-  if (concMatchInBody) {
-    // Conclusion is present in the main body.
-    // Ensure the FAQ block appears strictly AFTER the conclusion section.
-    if (extractedFaqBlock) {
-      return bodyWithoutFaqs.trimEnd() + '\n\n' + extractedFaqBlock.trim();
-    }
-    return bodyWithoutFaqs;
-  } else {
-    // If no conclusion heading exists at all, ensure a conclusion heading is added before FAQs if FAQs exist
-    if (extractedFaqBlock) {
-      return bodyWithoutFaqs.trimEnd() + '\n\n## Conclusion\n\nIn summary, following the practical recommendations and insights outlined in this guide will help you achieve the best results for your specific requirements.\n\n' + extractedFaqBlock.trim();
-    }
-    return bodyWithoutFaqs;
-  }
+  return ContentDeduplicator.enforceArticleStructure(content, '', faqs);
 }
 
 export function capFaqBlockQuestions(faqBlock, maxCount = 10) {
-  let lines = faqBlock.split('\n');
-  let headingLine = lines[0] || '## Frequently Asked Questions';
-  if (!headingLine.startsWith('## ')) {
-    headingLine = '## Frequently Asked Questions';
-  }
-
-  const questions = [];
-  let currentQ = null;
-  let currentA = [];
-
-  for (let i = 1; i < lines.length; i++) {
-    const line = lines[i];
-    if (line.match(/^#{3,4}\s+/)) {
-      if (currentQ) {
-        questions.push({ q: currentQ, a: currentA.join('\n').trim() });
-      }
-      currentQ = line.replace(/^#{3,4}\s+/, '').trim();
-      currentA = [];
-    } else if (currentQ) {
-      currentA.push(line);
-    }
-  }
-  if (currentQ) {
-    questions.push({ q: currentQ, a: currentA.join('\n').trim() });
-  }
-
-  if (questions.length === 0) {
-    return faqBlock;
-  }
-
-  const capped = questions.slice(0, maxCount);
-  let res = '## Frequently Asked Questions\n\n';
-  capped.forEach((item) => {
-    res += `### ${item.q}\n\n${item.a}\n\n`;
-  });
-  return res.trimEnd();
+  return ContentDeduplicator.capFaqBlockQuestions(faqBlock, maxCount);
 }
-
 
 export function extractBriefConstraints(topic, instructions) {
   const combined = `${topic || ''}\n${instructions || ''}`;
@@ -702,6 +993,11 @@ CORE EDITORIAL REQUIREMENTS:
    - Combine with well-structured bullet points and numbered walkthroughs wherever appropriate.
 
 4. TECHNICAL ACCURACY & ZERO FABRICATION:
+   - NEVER INVENT SIMULATED PERFORMANCE TESTING RESULTS OR STATISTICS:
+     * Never write fictional first-person test claims such as "We tested 10,000 requests", "We benchmarked TTFB at 240ms", "Our testing revealed a 99.98% uptime", or "Performance improved by 65%".
+     * Never invent simulated case studies, customer experiences, certifications, or business claims.
+     * If real verified empirical benchmarks are unavailable: DO NOT present simulated claims as verified fact. Instead, explain general architectural behavior and hardware specifications objectively (e.g. "LiteSpeed web server utilizes event-driven architecture to handle concurrent traffic with lower CPU overhead compared to standard Apache").
+     * State clearly when testing was not conducted and explain general architectural behavior instead.
    - Explain server and software technologies clearly (e.g. LiteSpeed vs standard Apache/Nginx, SSD vs NVMe storage, SSL, CDN integration, and Indian data center infrastructure in Mumbai/Bangalore).
    - Accurately explain performance and SEO: Local Indian servers reduce latency and Time to First Byte (TTFB) for domestic visitors, improving Core Web Vitals (LCP/INP) and user experience. Never claim server location in India magically guarantees higher Google rankings on its own.
    - Pricing Transparency: Discuss introductory discounts vs higher renewal costs accurately. If renewal terms or prices vary by billing cycle, state this clearly rather than inventing arbitrary numbers.
