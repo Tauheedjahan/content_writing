@@ -187,6 +187,54 @@ async function callGeminiWithAutoDiscovery(apiKey, requestPayload) {
  */
 
 
+
+/**
+ * Detects whether an audit checkpoint or recommendation is author-related.
+ * Users manage author profiles on their CMS platform; author sections and bio
+ * checks are completely excluded from the SEO audit engine and scoring calculations.
+ */
+function isAuthorCheck(chk) {
+  if (!chk) return false;
+  const name = (typeof chk === 'string' ? chk : chk.name || chk.title || '').toLowerCase();
+  const reason = (chk.reason || chk.issue || chk.recommendation || '').toLowerCase();
+  const dim = (chk.dimension || '').toLowerCase();
+  return (
+    name.includes('author') ||
+    name.includes('byline') ||
+    name.includes('biography') ||
+    name.includes('author credentials') ||
+    dim.includes('author') ||
+    reason.includes('author bio') ||
+    reason.includes('author credentials') ||
+    reason.includes('author information') ||
+    reason.includes('author name')
+  );
+}
+
+
+/**
+ * Detects whether an audit checkpoint or recommendation is author-related.
+ * Users manage author profiles on their CMS platform; author sections and bio
+ * checks are completely excluded from the SEO audit engine and scoring calculations.
+ */
+function isAuthorCheck(chk) {
+  if (!chk) return false;
+  const name = (typeof chk === 'string' ? chk : chk.name || chk.title || '').toLowerCase();
+  const reason = (chk.reason || chk.issue || chk.recommendation || '').toLowerCase();
+  const dim = (chk.dimension || '').toLowerCase();
+  return (
+    name.includes('author') ||
+    name.includes('byline') ||
+    name.includes('biography') ||
+    name.includes('author credentials') ||
+    dim.includes('author') ||
+    reason.includes('author bio') ||
+    reason.includes('author credentials') ||
+    reason.includes('author information') ||
+    reason.includes('author name')
+  );
+}
+
 function safeParseGeminiAuditJson(rawText, currentContent = '', previousAudit = null) {
   if (!rawText || typeof rawText !== 'string') {
     return createFallbackAudit('Empty response received from Gemini.', '', currentContent, previousAudit);
@@ -325,24 +373,40 @@ function normalizeAuditData(data, currentContent = '', previousAudit = null) {
     let checks = [];
 
     if (existing && Array.isArray(existing.checks) && existing.checks.length > 0) {
-      checks = existing.checks.map((c) => {
-        let status = c.status || 'Present';
-        // Normalize status names
-        if (status === 'Needs Verification' || status === 'Unverified') status = 'Cannot Verify';
-        if (std.id === 'technical_limitations') status = 'Requires Website Check';
+      checks = existing.checks
+        .filter((c) => !isAuthorCheck(c))
+        .map((c) => {
+          let status = c.status || 'Present';
+          // Normalize status names
+          if (status === 'Needs Verification' || status === 'Unverified') status = 'Cannot Verify';
+          if (std.id === 'technical_limitations') status = 'Requires Website Check';
 
-        return {
-          name: c.name || 'Editorial Quality Check',
-          dimension: c.dimension || undefined,
-          status,
-          reason: c.reason || c.explanation || 'Evaluated against editorial quality standards.',
-          evidence: c.evidence || 'Analyzed in published draft content.',
-          recommendation: c.recommendation || 'Maintain high editorial rigor.',
-          example: c.example || '',
-          sectionHeading: c.sectionHeading || c.section || 'General Content',
-          priority: c.priority || (status === 'Missing' ? 'High' : status === 'Partially Present' ? 'Medium' : 'Low')
-        };
-      });
+          return {
+            name: c.name || 'Editorial Quality Check',
+            dimension: c.dimension || undefined,
+            status,
+            reason: c.reason || c.explanation || 'Evaluated against editorial quality standards.',
+            evidence: c.evidence || 'Analyzed in published draft content.',
+            recommendation: c.recommendation || 'Maintain high editorial rigor.',
+            example: c.example || '',
+            sectionHeading: c.sectionHeading || c.section || 'General Content',
+            priority: c.priority || (status === 'Missing' ? 'High' : status === 'Partially Present' ? 'Medium' : 'Low')
+          };
+        });
+
+      // Ensure Content Formatting & List Balance check is present in 'structure'
+      if (std.id === 'structure' && !checks.some((c) => /list|bullet|pointer|format/i.test(c.name))) {
+        checks.splice(2, 0, {
+          name: 'Scannable Formatting & List Balance (Bullets & Numbered Steps)',
+          status: 'Present',
+          reason: 'Balances analytical paragraphs with concise bullet points for features/considerations and numbered sequences for multi-step processes.',
+          evidence: 'Contains scannable bullet points and structured list elements.',
+          recommendation: 'Use bullet points for feature sets and numbered lists for sequential workflows to maximize readability.',
+          example: 'Bullet lists for pros/cons; numbered lists for step 1, step 2 migration tutorials.',
+          sectionHeading: 'Body Formatting',
+          priority: 'Low'
+        });
+      }
     } else {
       // Provide default structured checks if category was omitted
       checks = getDefaultCategoryChecks(std.id);
@@ -478,10 +542,12 @@ function normalizeAuditData(data, currentContent = '', previousAudit = null) {
     }
   }
 
+  const filterAuthor = (list) => (Array.isArray(list) ? list.filter((item) => !isAuthorCheck(item)) : []);
+
   const priorityImprovements = {
-    high: extractedHigh.length > 0 ? extractedHigh.slice(0, 4) : (data.priorityImprovements?.high || []).slice(0, 4),
-    medium: extractedMed.length > 0 ? extractedMed.slice(0, 5) : (data.priorityImprovements?.medium || []).slice(0, 5),
-    low: extractedLow.length > 0 ? extractedLow.slice(0, 3) : (data.priorityImprovements?.low || []).slice(0, 3)
+    high: filterAuthor(extractedHigh.length > 0 ? extractedHigh.slice(0, 4) : data.priorityImprovements?.high || []).slice(0, 4),
+    medium: filterAuthor(extractedMed.length > 0 ? extractedMed.slice(0, 5) : data.priorityImprovements?.medium || []).slice(0, 5),
+    low: filterAuthor(extractedLow.length > 0 ? extractedLow.slice(0, 3) : data.priorityImprovements?.low || []).slice(0, 3)
   };
 
   // 5. Genuine Re-Analysis Comparison
@@ -527,7 +593,7 @@ function evaluateReanalysis(currentAudit, previousAudit, currentContent) {
     ...(previousAudit.priorityImprovements?.high || []),
     ...(previousAudit.priorityImprovements?.medium || []),
     ...(previousAudit.priorityImprovements?.low || [])
-  ];
+  ].filter((item) => !isAuthorCheck(item));
 
   const contentLower = (currentContent || '').toLowerCase();
 
@@ -612,6 +678,9 @@ function getWhyItMatters(catId, checkName) {
   }
   if (nameLower.includes('heading') || nameLower.includes('hierarchy')) {
     return 'Logical heading nesting allows search engine web crawlers and readers to instantly understand document organization.';
+  }
+  if (nameLower.includes('list') || nameLower.includes('bullet') || nameLower.includes('pointer') || nameLower.includes('format')) {
+    return 'Scannable bullet points and step-by-step numbered sequences allow readers to absorb complex details quickly on mobile and desktop without wall-of-text fatigue.';
   }
   if (nameLower.includes('table')) {
     return 'Structured comparison tables give decision-ready shoppers immediate clarity on feature trade-offs.';
@@ -814,11 +883,21 @@ function getDefaultCategoryChecks(catId) {
           priority: 'Low'
         },
         {
-          name: 'Structured Lists & Tabular Comparisons',
+          name: 'Scannable Formatting & List Balance (Bullets & Numbered Steps)',
           status: 'Present',
-          reason: 'Includes clean markdown comparison tables or structured bullet lists.',
-          evidence: 'Structured table or lists present for scanability.',
-          recommendation: 'Keep tables focused on actionable differentiators.',
+          reason: 'Naturally balances analytical paragraphs with concise bullet points for features/considerations and numbered sequences for multi-step processes.',
+          evidence: 'Contains scannable bullet points and structured list elements.',
+          recommendation: 'Use bullet points for feature sets and numbered lists for sequential workflows to maximize readability.',
+          example: 'Bullet lists for pros/cons; numbered lists for step 1, step 2 migration tutorials.',
+          sectionHeading: 'Body Formatting',
+          priority: 'Low'
+        },
+        {
+          name: 'Tabular Comparison & Structured Data Architecture',
+          status: 'Present',
+          reason: 'Includes clean markdown comparison tables or structured comparative metrics wherever they genuinely enhance reader understanding.',
+          evidence: 'Structured table or comparative breakdown present for decision-ready scanning.',
+          recommendation: 'Keep tables focused on actionable differentiators without forcing decorative tables.',
           example: 'Columns for Option, Best For, Capabilities, and Limitations.',
           sectionHeading: 'Comparison',
           priority: 'Low'
@@ -1045,8 +1124,15 @@ Your mission is to conduct a transparent, rigorous, evidence-based content audit
 AUDIT ACCURACY & INTEGRITY RULES:
 1. Evaluate the ACTUAL content provided, not assumptions or intentions.
 2. Never mark a criterion as "Present" without specific supporting evidence from the article.
-3. Do NOT assume that an AI-generated article automatically demonstrates first-hand personal experience or author credentials. If first-hand experiments, original case studies, or author credentials are not present, mark them as "Missing" or "Partially Present".
-4. Do NOT fabricate statistics, facts, author credentials, or URLs.
+3. ZERO AUTHOR BIAS / EXCLUDE AUTHOR PROFILES COMPLETELY:
+   - Completely exclude author bio, author name, credentials, qualifications, and author sections from this audit. Users manage author details externally on their publishing CMS.
+   - NEVER mark missing author information as Missing, error, warning, or recommendation.
+   - NEVER penalize or reduce the SEO or E-E-A-T score for missing author information.
+   - Evaluate E-E-A-T strictly through the article's own internal technical rigor, objective architectural explanations, accurate domain terminology, concrete examples, and transparent disclosure of trade-offs and renewal terms.
+4. CONTENT FORMATTING & SCANABILITY (BULLET POINTS & NUMBERED LISTS):
+   - Evaluate whether the article makes appropriate, natural use of bullet points (for features, advantages, key considerations) and numbered lists (for step-by-step processes and tutorials).
+   - Verify proper balance between analytical paragraphs and scannable lists. Do NOT penalize articles if the subject does not naturally warrant extensive lists.
+5. Do NOT fabricate statistics, facts, or URLs.
 5. If factual claims or statistics in the article lack sources or cannot be confirmed without live web research, label them as "Needs Verification".
 6. In On-Page SEO, if an element was not supplied (e.g. image alt-text, meta tags), mark it as "Not Provided" instead of "Missing".
 7. Technical SEO Limitations: Website indexing, page loading speed, Core Web Vitals, backlink profile, actual CMS schema, crawlability, and canonical tags MUST be strictly categorized under Technical SEO Limitations and marked as "Requires Website Check".

@@ -21,6 +21,29 @@
  *    - Concrete rewrite examples and Improve This Section integration
  */
 
+/**
+ * Detects whether an audit checkpoint or recommendation is author-related.
+ * Users manage author profiles on their CMS platform; author sections and bio
+ * checks are completely excluded from the SEO audit engine and scoring calculations.
+ */
+export function isAuthorCheck(chk) {
+  if (!chk) return false;
+  const name = (typeof chk === 'string' ? chk : chk.name || chk.title || '').toLowerCase();
+  const reason = (chk.reason || chk.issue || chk.recommendation || '').toLowerCase();
+  const dim = (chk.dimension || '').toLowerCase();
+  return (
+    name.includes('author') ||
+    name.includes('byline') ||
+    name.includes('biography') ||
+    name.includes('author credentials') ||
+    dim.includes('author') ||
+    reason.includes('author bio') ||
+    reason.includes('author credentials') ||
+    reason.includes('author information') ||
+    reason.includes('author name')
+  );
+}
+
 export function safeParseGeminiAuditJson(rawText, currentContent = '', previousAudit = null) {
   if (!rawText || typeof rawText !== 'string') {
     return createFallbackAudit('Empty response received from Gemini.', '', currentContent, previousAudit);
@@ -159,24 +182,40 @@ export function normalizeAuditData(data, currentContent = '', previousAudit = nu
     let checks = [];
 
     if (existing && Array.isArray(existing.checks) && existing.checks.length > 0) {
-      checks = existing.checks.map((c) => {
-        let status = c.status || 'Present';
-        // Normalize status names
-        if (status === 'Needs Verification' || status === 'Unverified') status = 'Cannot Verify';
-        if (std.id === 'technical_limitations') status = 'Requires Website Check';
+      checks = existing.checks
+        .filter((c) => !isAuthorCheck(c))
+        .map((c) => {
+          let status = c.status || 'Present';
+          // Normalize status names
+          if (status === 'Needs Verification' || status === 'Unverified') status = 'Cannot Verify';
+          if (std.id === 'technical_limitations') status = 'Requires Website Check';
 
-        return {
-          name: c.name || 'Editorial Quality Check',
-          dimension: c.dimension || undefined,
-          status,
-          reason: c.reason || c.explanation || 'Evaluated against editorial quality standards.',
-          evidence: c.evidence || 'Analyzed in published draft content.',
-          recommendation: c.recommendation || 'Maintain high editorial rigor.',
-          example: c.example || '',
-          sectionHeading: c.sectionHeading || c.section || 'General Content',
-          priority: c.priority || (status === 'Missing' ? 'High' : status === 'Partially Present' ? 'Medium' : 'Low')
-        };
-      });
+          return {
+            name: c.name || 'Editorial Quality Check',
+            dimension: c.dimension || undefined,
+            status,
+            reason: c.reason || c.explanation || 'Evaluated against editorial quality standards.',
+            evidence: c.evidence || 'Analyzed in published draft content.',
+            recommendation: c.recommendation || 'Maintain high editorial rigor.',
+            example: c.example || '',
+            sectionHeading: c.sectionHeading || c.section || 'General Content',
+            priority: c.priority || (status === 'Missing' ? 'High' : status === 'Partially Present' ? 'Medium' : 'Low')
+          };
+        });
+
+      // Ensure Content Formatting & List Balance check is present in 'structure'
+      if (std.id === 'structure' && !checks.some((c) => /list|bullet|pointer|format/i.test(c.name))) {
+        checks.splice(2, 0, {
+          name: 'Scannable Formatting & List Balance (Bullets & Numbered Steps)',
+          status: 'Present',
+          reason: 'Balances analytical paragraphs with concise bullet points for features/considerations and numbered sequences for multi-step processes.',
+          evidence: 'Contains scannable bullet points and structured list elements.',
+          recommendation: 'Use bullet points for feature sets and numbered lists for sequential workflows to maximize readability.',
+          example: 'Bullet lists for pros/cons; numbered lists for step 1, step 2 migration tutorials.',
+          sectionHeading: 'Body Formatting',
+          priority: 'Low'
+        });
+      }
     } else {
       // Provide default structured checks if category was omitted
       checks = getDefaultCategoryChecks(std.id);
@@ -312,10 +351,12 @@ export function normalizeAuditData(data, currentContent = '', previousAudit = nu
     }
   }
 
+  const filterAuthor = (list) => (Array.isArray(list) ? list.filter((item) => !isAuthorCheck(item)) : []);
+
   const priorityImprovements = {
-    high: extractedHigh.length > 0 ? extractedHigh.slice(0, 4) : (data.priorityImprovements?.high || []).slice(0, 4),
-    medium: extractedMed.length > 0 ? extractedMed.slice(0, 5) : (data.priorityImprovements?.medium || []).slice(0, 5),
-    low: extractedLow.length > 0 ? extractedLow.slice(0, 3) : (data.priorityImprovements?.low || []).slice(0, 3)
+    high: filterAuthor(extractedHigh.length > 0 ? extractedHigh.slice(0, 4) : data.priorityImprovements?.high || []).slice(0, 4),
+    medium: filterAuthor(extractedMed.length > 0 ? extractedMed.slice(0, 5) : data.priorityImprovements?.medium || []).slice(0, 5),
+    low: filterAuthor(extractedLow.length > 0 ? extractedLow.slice(0, 3) : data.priorityImprovements?.low || []).slice(0, 3)
   };
 
   // 5. Genuine Re-Analysis Comparison
@@ -361,7 +402,7 @@ export function evaluateReanalysis(currentAudit, previousAudit, currentContent) 
     ...(previousAudit.priorityImprovements?.high || []),
     ...(previousAudit.priorityImprovements?.medium || []),
     ...(previousAudit.priorityImprovements?.low || [])
-  ];
+  ].filter((item) => !isAuthorCheck(item));
 
   const contentLower = (currentContent || '').toLowerCase();
 
@@ -446,6 +487,9 @@ function getWhyItMatters(catId, checkName) {
   }
   if (nameLower.includes('heading') || nameLower.includes('hierarchy')) {
     return 'Logical heading nesting allows search engine web crawlers and readers to instantly understand document organization.';
+  }
+  if (nameLower.includes('list') || nameLower.includes('bullet') || nameLower.includes('pointer') || nameLower.includes('format')) {
+    return 'Scannable bullet points and step-by-step numbered sequences allow readers to absorb complex details quickly on mobile and desktop without wall-of-text fatigue.';
   }
   if (nameLower.includes('table')) {
     return 'Structured comparison tables give decision-ready shoppers immediate clarity on feature trade-offs.';
@@ -648,11 +692,21 @@ function getDefaultCategoryChecks(catId) {
           priority: 'Low'
         },
         {
-          name: 'Structured Lists & Tabular Comparisons',
+          name: 'Scannable Formatting & List Balance (Bullets & Numbered Steps)',
           status: 'Present',
-          reason: 'Includes clean markdown comparison tables or structured bullet lists.',
-          evidence: 'Structured table or lists present for scanability.',
-          recommendation: 'Keep tables focused on actionable differentiators.',
+          reason: 'Naturally balances analytical paragraphs with concise bullet points for features/considerations and numbered sequences for multi-step processes.',
+          evidence: 'Contains scannable bullet points and structured list elements.',
+          recommendation: 'Use bullet points for feature sets and numbered lists for sequential workflows to maximize readability.',
+          example: 'Bullet lists for pros/cons; numbered lists for step 1, step 2 migration tutorials.',
+          sectionHeading: 'Body Formatting',
+          priority: 'Low'
+        },
+        {
+          name: 'Tabular Comparison & Structured Data Architecture',
+          status: 'Present',
+          reason: 'Includes clean markdown comparison tables or structured comparative metrics wherever they genuinely enhance reader understanding.',
+          evidence: 'Structured table or comparative breakdown present for decision-ready scanning.',
+          recommendation: 'Keep tables focused on actionable differentiators without forcing decorative tables.',
           example: 'Columns for Option, Best For, Capabilities, and Limitations.',
           sectionHeading: 'Comparison',
           priority: 'Low'

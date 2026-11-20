@@ -69,6 +69,23 @@ export class ContentDeduplicator {
   }
 
   /**
+   * Strips any accidental author sections, author bios, or author profiles.
+   * Users add their own author information on their publishing platform.
+   */
+  static stripAuthorBlocks(markdown) {
+    if (!markdown || typeof markdown !== 'string') return '';
+    let cleaned = markdown.replace(/\r\n/g, '\n');
+
+    // Strip byline lines like **Written by:** ... or **Author:** ...
+    cleaned = cleaned.replace(/^[*-]?\s*\*{0,2}(?:written\s+by|author|about\s+the\s+author|author\s+bio|author\s+profile)\*{0,2}\s*:[^\n]*\n?/gim, '');
+
+    // Strip full author heading section up to next heading or end of document
+    cleaned = cleaned.replace(/(?:^|\n)#{2,4}\s*(?:about\s+the\s+author|author\s+bio|author\s+profile|about\s+author|writer\s+bio|author\s+credentials|author\s+information)\b[\s\S]*?(?=\n#{1,3}\s+|\n*$)/gi, '');
+
+    return cleaned.trim();
+  }
+
+  /**
    * Rewrites unverified first-person benchmark claims into objective technical explanations.
    */
   static sanitizeFactualClaims(text) {
@@ -106,8 +123,9 @@ export class ContentDeduplicator {
   static deduplicateContent(markdown) {
     if (!markdown || typeof markdown !== 'string') return '';
 
-    // Step 1: Strip accidental metadata blocks
+    // Step 1: Strip accidental metadata blocks and author sections
     let cleaned = this.stripMetadataBlocks(markdown);
+    cleaned = this.stripAuthorBlocks(cleaned);
 
     // Step 2: Normalize line breaks
     cleaned = cleaned.replace(/\r\n/g, '\n');
@@ -130,6 +148,16 @@ export class ContentDeduplicator {
         const level = headingMatch[1].length;
         const rawTitle = headingMatch[2].trim();
         const normalizedTitle = rawTitle.toLowerCase().replace(/[^a-z0-9]/g, ' ').replace(/\s+/g, ' ').trim();
+
+        // Check if this is an Author section heading - users manage author info externally
+        const isAuthorHeading = /^(?:about\s+the\s+author|author\s+bio|author\s+profile|writer\s+bio|author\s+credentials|about\s+author)\b/i.test(normalizedTitle);
+        if (isAuthorHeading) {
+          i++;
+          while (i < lines.length && !lines[i].trim().startsWith('#')) {
+            i++;
+          }
+          continue;
+        }
 
         // Check if this is an FAQ heading - let FAQ logic handle FAQ specifically
         const isFaqHeading = /^(?:frequently\s+asked\s+questions|faqs|common\s+questions)\b/i.test(normalizedTitle);

@@ -477,13 +477,18 @@ CORE EDITORIAL REQUIREMENTS:
    - Answers must be informative, concise (under 60 words each), and accurate.
    - FAQs should address questions readers are likely to ask; avoid repeating answers already covered in the body.
 
-4. SMART, TOPIC-DRIVEN TABLE & LIST ARCHITECTURE (AI DECIDES EVERYTHING):
-   - The AI must autonomously evaluate the topic and search intent to determine whether tables are genuinely beneficial.
-   - No fixed or forced table count:
+4. SMART LIST ARCHITECTURE & CONTENT SCANABILITY (NATURAL BULLET POINTS & NUMBERED LISTS):
+   - Articles MUST naturally incorporate structured bullet points and numbered lists to maximize scanability and avoid wall-of-text fatigue:
+     * Bullet Points: Add bulleted lists to relevant sections covering key features, practical benefits, pros & cons, advantages & disadvantages, core considerations, and decision criteria.
+     * Numbered Lists: Use numbered step-by-step lists for any tutorial walkthroughs, setup processes, implementation workflows, instructions, or sequential guides.
+     * Pointer Density: Present dense technical specifications, capabilities, and takeaways in concise, scannable pointers.
+     * Natural Balance: Maintain an engaging balance between analytical paragraphs (providing depth and context), bullet points (for rapid scanning), numbered steps (for sequential processes), and comparison tables (for multi-provider or feature comparisons).
+     * Do NOT force lists into sections where a clean narrative paragraph is more natural; avoid repetitive or decorative lists.
+     * Clean Markdown: Ensure all bullet points use '- ' and numbered lists use '1. ', '2. ' with proper line breaks so they render flawlessly in Markdown.
+   - The AI must autonomously evaluate the topic and search intent to determine whether tables are genuinely beneficial:
      - If comparing products, services, platforms, tools, or pricing models: generate clear, substantive comparison table(s) with actionable columns (e.g., Provider/Tool, Best For, Key Capabilities, Strengths, Limitations, Pricing Model).
      - If explaining a tutorial, educational concept, or narrative where tabular data adds no true reader value: generate 0 tables rather than forcing decorative or trivial tables.
      - If multiple distinct sub-comparisons (e.g. Feature Comparison AND Pricing Breakdown) serve reader clarity: generate multiple tables.
-   - Combine with well-structured bullet points and numbered walkthroughs wherever appropriate.
 
 5. TECHNICAL ACCURACY & ZERO FABRICATION:
    - NEVER INVENT SIMULATED PERFORMANCE TESTING RESULTS OR STATISTICS:
@@ -496,9 +501,14 @@ CORE EDITORIAL REQUIREMENTS:
    - Pricing Transparency: Discuss introductory discounts vs higher renewal costs accurately. If renewal terms or prices vary by billing cycle, state this clearly rather than inventing arbitrary numbers.
    - Include practical migration steps and scalability advice.
 
-6. STRICT OUTPUT RULES:
+6. ZERO AUTHOR SECTIONS OR PROFILES:
+   - Do NOT generate an author section, author bio, author name, background, qualifications, credentials, or byline (e.g., 'About the Author', 'Written by [Name]').
+   - Users manage their own author profiles on their CMS platform.
+
+7. STRICT OUTPUT RULES:
    - Output ONLY the single valid JSON object.
    - In 'content_markdown', include ONLY the finished article ready for publication.
+   - NEVER generate an author section, author bio, or byline.
    - NEVER output internal drafting notes, mental outlines, planning thoughts, self-corrections, word count checks, or conversational filler like "Let's go" or "I need to make sure".
    - Start 'content_markdown' directly with '# [Article Title]'.`;
 
@@ -767,24 +777,31 @@ Your mission is to conduct a transparent, rigorous, evidence-based content audit
 AUDIT ACCURACY & INTEGRITY RULES:
 1. Evaluate the ACTUAL content provided, not assumptions or intentions.
 2. Never mark a criterion as "Present" without specific supporting evidence from the article.
-3. Do NOT assume that an AI-generated article automatically demonstrates first-hand personal experience or author credentials. If first-hand experiments, original case studies, or author credentials are not present, mark them as "Missing" or "Partially Present".
-4. Do NOT fabricate statistics, facts, author credentials, or URLs.
-5. If factual claims or statistics in the article lack sources or cannot be confirmed without live web research, label them as "Needs Verification".
-6. In On-Page SEO, if an element was not supplied (e.g. image alt-text, meta tags), mark it as "Not Provided" instead of "Missing".
-7. Technical SEO Limitations: Website indexing, page loading speed, Core Web Vitals, backlink profile, actual CMS schema, crawlability, and canonical tags MUST be strictly categorized under Technical SEO Limitations and marked as "Requires Website Check" (score: null).
-8. Scoring:
+3. ZERO AUTHOR BIAS / EXCLUDE AUTHOR PROFILES COMPLETELY:
+   - Completely exclude author bio, author name, credentials, qualifications, and author sections from this audit. Users manage author details externally on their publishing CMS.
+   - NEVER mark missing author information as Missing, error, warning, or recommendation.
+   - NEVER penalize or reduce the SEO or E-E-A-T score for missing author information.
+   - Evaluate E-E-A-T strictly through the article's own internal technical rigor, objective architectural explanations, accurate domain terminology, concrete examples, and transparent disclosure of trade-offs and renewal terms.
+4. CONTENT FORMATTING & SCANABILITY (BULLET POINTS & NUMBERED LISTS):
+   - Evaluate whether the article makes appropriate, natural use of bullet points (for features, advantages, key considerations) and numbered lists (for step-by-step processes and tutorials).
+   - Verify proper balance between analytical paragraphs and scannable lists. Do NOT penalize articles if the subject does not naturally warrant extensive lists.
+5. Do NOT fabricate statistics, facts, or URLs.
+6. If factual claims or statistics in the article lack sources or cannot be confirmed without live web research, label them as "Needs Verification".
+7. In On-Page SEO, if an element was not supplied (e.g. image alt-text, meta tags), mark it as "Not Provided" instead of "Missing".
+8. Technical SEO Limitations: Website indexing, page loading speed, Core Web Vitals, backlink profile, actual CMS schema, crawlability, and canonical tags MUST be strictly categorized under Technical SEO Limitations and marked as "Requires Website Check" (score: null).
+9. Scoring:
    - Assign category scores (0-100) and an overall score (0-100).
    - 90–100: "Excellent", 75–89: "Good", 60–74: "Needs Improvement", Below 60: "Requires Major Improvements".
    - Clear Disclaimer: "This score is WriteFlow AI's editorial assessment, NOT an official Google score, Google ranking factor measurement or guarantee of ranking."
-9. Recommendations:
-   - For every Missing or Partially Present item, provide:
-     a) reason: What is missing and why it matters
-     b) evidence: What was observed in the text
-     c) recommendation: Exactly what the blogger should add
-     d) example: A concrete, realistic example illustrating the fix
-     e) sectionHeading: The relevant section where the fix belongs (if applicable)
-10. Prioritize recommendations into High, Medium, and Low priority.
-11. If a previous audit is provided, calculate the score progression and list which issues were resolved vs remaining.
+10. Recommendations:
+    - For every Missing or Partially Present item, provide:
+      a) reason: What is missing and why it matters
+      b) evidence: What was observed in the text
+      c) recommendation: Exactly what the blogger should add
+      d) example: A concrete, realistic example illustrating the fix
+      e) sectionHeading: The relevant section where the fix belongs (if applicable)
+11. Prioritize recommendations into High, Medium, and Low priority.
+12. If a previous audit is provided, calculate the score progression and list which issues were resolved vs remaining.
 
 OUTPUT FORMAT:
 Respond with ONLY a single valid JSON object adhering strictly to this schema:
