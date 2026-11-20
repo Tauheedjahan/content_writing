@@ -35,6 +35,22 @@ export default async function handler(req, res) {
       });
     }
 
+    if (body && body.mode === 'analyze') {
+      const audit = await geminiService.analyzeBlog(body);
+      return res.status(200).json({
+        success: true,
+        data: audit
+      });
+    }
+
+    if (body && body.mode === 'improve-section') {
+      const fix = await geminiService.improveSection(body);
+      return res.status(200).json({
+        success: true,
+        data: fix
+      });
+    }
+
     const blog = await geminiService.generateBlog(body);
     return res.status(200).json({
       success: true,

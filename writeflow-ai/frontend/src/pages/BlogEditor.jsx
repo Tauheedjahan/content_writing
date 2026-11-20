@@ -20,16 +20,33 @@ import {
   Link2,
   ExternalLink,
   HelpCircle,
-  Target
+  Target,
+  ShieldCheck,
+  Loader2,
+  RefreshCw,
+  Sliders
 } from 'lucide-react';
 import { useBlog } from '../context/BlogContext';
 import { markdownToHtml } from '../utils/markdownUtils';
 import { exportTableToPng } from '../utils/tableExportUtils';
+import BlogQualityAnalyzer from '../components/BlogQualityAnalyzer';
 
 const BlogEditor = () => {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { blogs, currentBlog, setCurrentBlog, updateBlog, deleteBlog, showToast } = useBlog();
+  const {
+    blogs,
+    currentBlog,
+    setCurrentBlog,
+    updateBlog,
+    deleteBlog,
+    showToast,
+    analyzeBlog,
+    improveSection,
+    getBlogAudit,
+    saveBlogAudit
+  } = useBlog();
+
   const articleRef = useRef(null);
 
   // Find active blog by id from URL or fallback to currentBlog or first blog
@@ -43,6 +60,12 @@ const BlogEditor = () => {
   const [copiedSnippet, setCopiedSnippet] = useState(false);
   const [showSerpPreview, setShowSerpPreview] = useState(true);
 
+  // Quality & SEO Analysis State
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [analysisStepText, setAnalysisStepText] = useState('');
+  const [auditError, setAuditError] = useState(null);
+  const [activeAudit, setActiveAudit] = useState(null);
+
   // Sync state when activeBlog changes
   useEffect(() => {
     if (activeBlog) {
@@ -51,8 +74,11 @@ const BlogEditor = () => {
       if (currentBlog?.id !== activeBlog.id) {
         setCurrentBlog(activeBlog);
       }
+      if (getBlogAudit && activeBlog.id) {
+        setActiveAudit(getBlogAudit(activeBlog.id));
+      }
     }
-  }, [activeBlog, currentBlog, setCurrentBlog]);
+  }, [activeBlog, currentBlog, setCurrentBlog, getBlogAudit]);
 
   // Attach interactive "Export Table as PNG" button to rendered tables in DOM
   useEffect(() => {
@@ -192,6 +218,106 @@ const BlogEditor = () => {
       setCopiedSnippet(true);
       showToast('Quick Answer snippet copied to clipboard!', 'success');
       setTimeout(() => setCopiedSnippet(false), 2000);
+    }
+  };
+
+  // 8. Run Blog Quality & SEO Analysis
+  const handleRunAnalysis = async (previousAudit = null) => {
+    setIsAnalyzing(true);
+    setAuditError(null);
+
+    const steps = [
+      'Evaluating Google E-E-A-T signals & factual transparency...',
+      'Auditing Answer Engine Optimization (AEO) & snippet readiness...',
+      'Checking On-Page SEO hierarchy, search intent & keywords...',
+      'Assessing Helpful Content standards, depth & structure...',
+      'Calculating readability cadence & prioritizing action items...'
+    ];
+
+    setAnalysisStepText(steps[0]);
+    let stepIdx = 0;
+    const interval = setInterval(() => {
+      stepIdx = (stepIdx + 1) % steps.length;
+      setAnalysisStepText(steps[stepIdx]);
+    }, 2200);
+
+    try {
+      const auditResult = await analyzeBlog(
+        {
+          id: activeBlog.id,
+          content: isEditing ? editableContent : activeBlog.content_markdown,
+          title: editableTitle || activeBlog.title,
+          topic: activeBlog.topic || activeBlog.title,
+          primaryKeyword: activeBlog.primary_keyword,
+          secondaryKeywords: activeBlog.secondary_keywords || [],
+          searchIntent: activeBlog.search_intent || 'Informational',
+          targetAudience: activeBlog.target_audience || 'General Readers',
+          writingTone: activeBlog.writing_tone || 'Conversational',
+          language: activeBlog.language || 'English',
+          metaTitle: activeBlog.meta_title,
+          metaDescription: activeBlog.meta_description,
+          slug: activeBlog.slug
+        },
+        previousAudit
+      );
+
+      clearInterval(interval);
+      setActiveAudit(auditResult);
+      if (saveBlogAudit && activeBlog.id) {
+        saveBlogAudit(activeBlog.id, auditResult);
+      }
+      showToast('Blog quality audit completed successfully!', 'success');
+    } catch (err) {
+      clearInterval(interval);
+      setAuditError(err.message || 'Failed to analyze blog. Please check your connection and try again.');
+    } finally {
+      setIsAnalyzing(false);
+    }
+  };
+
+  // 9. Handle Section Fix
+  const handleApplySectionFix = async (fixRequest) => {
+    // If requesting text generation
+    if (!fixRequest.applyImmediate) {
+      return improveSection({
+        sectionTitle: fixRequest.sectionTitle,
+        issue: fixRequest.issue,
+        recommendation: fixRequest.recommendation,
+        example: fixRequest.example,
+        originalSection: isEditing ? editableContent : activeBlog.content_markdown,
+        topic: activeBlog.topic || activeBlog.title,
+        primaryKeyword: activeBlog.primary_keyword,
+        writingTone: activeBlog.writing_tone || 'Conversational',
+        language: activeBlog.language || 'English'
+      });
+    }
+
+    // If applying accepted fix to article
+    if (fixRequest.applyImmediate && fixRequest.improvedText) {
+      const currentText = isEditing ? editableContent : activeBlog.content_markdown || '';
+      const sectionHeading = fixRequest.sectionTitle ? fixRequest.sectionTitle.trim() : '';
+
+      let updatedText = currentText;
+
+      // Try to find the section by heading
+      const headingRegex = new RegExp(`(##+\\s+[^\\n]*${sectionHeading.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[^\\n]*\\n)([\\s\\S]*?)(?=\\n##+|$)`, 'i');
+      if (headingRegex.test(currentText)) {
+        updatedText = currentText.replace(headingRegex, `${fixRequest.improvedText}\n\n`);
+      } else {
+        // Append before conclusion or at end
+        updatedText = `${currentText}\n\n${fixRequest.improvedText}`;
+      }
+
+      if (isEditing) {
+        setEditableContent(updatedText);
+      }
+
+      updateBlog(activeBlog.id, {
+        content_markdown: updatedText,
+        word_count: updatedText.split(/\s+/).filter(Boolean).length
+      });
+
+      showToast('Section successfully updated in article! Click "Re-analyze Blog" to see your new score.', 'success');
     }
   };
 
@@ -724,6 +850,137 @@ const BlogEditor = () => {
           />
         )}
       </div>
+
+      {/* 5. NEW: Blog Quality & SEO Analyzer Entry Point */}
+      {auditError && (
+        <div
+          style={{
+            marginTop: '1.5rem',
+            padding: '1rem 1.25rem',
+            background: '#FEF2F2',
+            border: '1px solid #FCA5A5',
+            borderRadius: '10px',
+            color: '#991B1B',
+            fontSize: '0.88rem'
+          }}
+        >
+          <strong>Analysis Error:</strong> {auditError}
+          <div style={{ marginTop: '0.5rem' }}>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => handleRunAnalysis(activeAudit)}
+            >
+              Try Again
+            </button>
+          </div>
+        </div>
+      )}
+
+      {isAnalyzing ? (
+        /* Loading State */
+        <div
+          className="card"
+          style={{
+            marginTop: '2rem',
+            padding: '3rem 2rem',
+            textAlign: 'center',
+            background: '#FFFFFF',
+            border: '1.5px solid #E8DFD5',
+            borderRadius: '14px',
+            boxShadow: '0 4px 20px rgba(0,0,0,0.03)'
+          }}
+        >
+          <Loader2 size={38} className="spin" color="#9D4221" style={{ margin: '0 auto 1rem auto' }} />
+          <h3 style={{ margin: '0 0 0.4rem 0', color: '#231B17', fontSize: '1.3rem' }}>
+            Auditing Blog Quality &amp; SEO...
+          </h3>
+          <p style={{ margin: '0 0 1.25rem 0', fontSize: '0.88rem', color: '#786B63' }}>
+            Evaluating your article against Google's E-E-A-T principles, AEO standards, and on-page optimization.
+          </p>
+          <div
+            style={{
+              display: 'inline-block',
+              padding: '6px 14px',
+              borderRadius: '999px',
+              background: '#FAF2ED',
+              border: '1px solid #F3DDD3',
+              fontSize: '0.8rem',
+              color: '#8A4B29',
+              fontWeight: 600
+            }}
+          >
+            {analysisStepText}
+          </div>
+        </div>
+      ) : activeAudit ? (
+        /* Rendered Detailed Audit Dashboard */
+        <BlogQualityAnalyzer
+          auditData={activeAudit}
+          onReanalyze={() => handleRunAnalysis(activeAudit)}
+          isReanalyzing={isAnalyzing}
+          onApplySectionFix={handleApplySectionFix}
+          currentBlog={activeBlog}
+        />
+      ) : (
+        /* "Analyze My Blog" Prominent Button Below Generated Article */
+        <div
+          className="card"
+          style={{
+            marginTop: '2.5rem',
+            padding: '2.5rem 2rem',
+            textAlign: 'center',
+            background: '#FAF7F2',
+            border: '1.5px dashed #D4A373',
+            borderRadius: '14px'
+          }}
+        >
+          <div style={{ maxWidth: '580px', margin: '0 auto' }}>
+            <div
+              style={{
+                width: '52px',
+                height: '52px',
+                borderRadius: '50%',
+                background: '#FBF4F0',
+                border: '1px solid #F3DDD3',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                margin: '0 auto 0.85rem auto'
+              }}
+            >
+              <ShieldCheck size={26} color="#9D4221" />
+            </div>
+            <h3 style={{ margin: '0 0 0.35rem 0', color: '#231B17', fontSize: '1.35rem' }}>
+              Analyze My Blog
+            </h3>
+            <p style={{ margin: '0 0 1.5rem 0', fontSize: '0.9rem', color: '#786B63', lineHeight: 1.45 }}>
+              Check SEO, E-E-A-T, AEO and content quality.
+            </p>
+            <button
+              type="button"
+              onClick={() => handleRunAnalysis(null)}
+              className="btn btn-primary btn-lg"
+              style={{
+                padding: '0.95rem 2.2rem',
+                fontSize: '1.05rem',
+                fontWeight: 700,
+                boxShadow: '0 4px 16px rgba(157, 66, 33, 0.3)',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '8px',
+                cursor: 'pointer'
+              }}
+            >
+              <Sparkles size={18} />
+              <span>Analyze My Blog</span>
+            </button>
+            <div style={{ fontSize: '0.76rem', color: '#8A4B29', marginTop: '0.85rem', fontWeight: 500 }}>
+              Evaluates 25+ criteria: Experience, Technical Accuracy, Direct Answers, Keyword Intent, and Structure.
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

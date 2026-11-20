@@ -5,6 +5,7 @@ import { sanitizeBlogMarkdown } from '../utils/markdownUtils';
 const BlogContext = createContext(null);
 
 const STORAGE_KEY = 'writeflow_blogs_v2';
+const AUDITS_STORAGE_KEY = 'writeflow_blog_audits_v1';
 const BACKEND_API_BASE = 'https://backend-roan-phi-70.vercel.app';
 
 export const BlogProvider = ({ children }) => {
@@ -22,6 +23,19 @@ export const BlogProvider = ({ children }) => {
       console.warn('Failed to parse saved blogs from localStorage', e);
     }
     return INITIAL_MOCK_BLOGS;
+  });
+
+  // Stored Blog Audits mapped by blogId
+  const [blogAudits, setBlogAudits] = useState(() => {
+    try {
+      const saved = localStorage.getItem(AUDITS_STORAGE_KEY);
+      if (saved) {
+        return JSON.parse(saved) || {};
+      }
+    } catch (e) {
+      console.warn('Failed to parse saved audits from localStorage', e);
+    }
+    return {};
   });
 
   // Currently active blog (viewed in Editor)
@@ -47,6 +61,15 @@ export const BlogProvider = ({ children }) => {
       console.warn('Failed to save blogs to localStorage', e);
     }
   }, [blogs]);
+
+  // Sync audits to localStorage
+  useEffect(() => {
+    try {
+      localStorage.setItem(AUDITS_STORAGE_KEY, JSON.stringify(blogAudits));
+    } catch (e) {
+      console.warn('Failed to save blog audits to localStorage', e);
+    }
+  }, [blogAudits]);
 
   // Toast dispatcher
   const showToast = useCallback((message, type = 'success') => {
@@ -237,6 +260,124 @@ export const BlogProvider = ({ children }) => {
     throw new Error(lastErrorMessage || 'Failed to generate strategic outline.');
   }, []);
 
+  // Analyze Blog Quality, SEO, E-E-A-T & AEO
+  const analyzeBlog = useCallback(async (blogData, previousAudit = null) => {
+    const payload = {
+      content: blogData.content_markdown || blogData.content || '',
+      topic: blogData.topic || blogData.title || '',
+      primaryKeyword: blogData.primary_keyword || blogData.primaryKeyword || '',
+      secondaryKeywords: blogData.secondary_keywords || blogData.secondaryKeywords || [],
+      searchIntent: blogData.search_intent || blogData.searchIntent || 'Informational',
+      targetAudience: blogData.target_audience || blogData.targetAudience || 'General Readers',
+      writingTone: blogData.writing_tone || blogData.writingTone || 'Conversational',
+      language: blogData.language || 'English',
+      metaTitle: blogData.meta_title || blogData.metaTitle || '',
+      metaDescription: blogData.meta_description || blogData.metaDescription || '',
+      slug: blogData.slug || '',
+      previousAudit
+    };
+
+    const isLocal =
+      typeof window !== 'undefined' &&
+      (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+
+    const candidateEndpoints = isLocal
+      ? ['/api/analyze-blog', '/api/blog/analyze', '/api/generate-blog']
+      : [
+          `${BACKEND_API_BASE}/api/analyze-blog`,
+          `${BACKEND_API_BASE}/api/blog/analyze`,
+          '/api/analyze-blog',
+          '/api/blog/analyze',
+          '/api/generate-blog'
+        ];
+
+    let lastErrorMessage = null;
+    for (const endpoint of candidateEndpoints) {
+      try {
+        const bodyToSend = endpoint.includes('generate-blog') ? { ...payload, mode: 'analyze' } : payload;
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(bodyToSend)
+        });
+
+        if (res.ok) {
+          const result = await res.json();
+          const audit = result.data || result;
+          if (blogData.id) {
+            setBlogAudits((prev) => ({ ...prev, [blogData.id]: audit }));
+          }
+          return audit;
+        }
+
+        if (res.status === 404) continue;
+        const errBody = await res.json().catch(() => ({}));
+        lastErrorMessage = errBody.message || errBody.error || `HTTP ${res.status}`;
+        break;
+      } catch (err) {
+        lastErrorMessage = err.message;
+      }
+    }
+
+    throw new Error(lastErrorMessage || 'Failed to analyze blog with Gemini.');
+  }, []);
+
+  // AI-Assisted Section Fix Feature
+  const improveSection = useCallback(async (improvePayload) => {
+    const isLocal =
+      typeof window !== 'undefined' &&
+      (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+
+    const candidateEndpoints = isLocal
+      ? ['/api/improve-section', '/api/blog/improve-section', '/api/generate-blog']
+      : [
+          `${BACKEND_API_BASE}/api/improve-section`,
+          `${BACKEND_API_BASE}/api/blog/improve-section`,
+          '/api/improve-section',
+          '/api/blog/improve-section',
+          '/api/generate-blog'
+        ];
+
+    let lastErrorMessage = null;
+    for (const endpoint of candidateEndpoints) {
+      try {
+        const bodyToSend = endpoint.includes('generate-blog')
+          ? { ...improvePayload, mode: 'improve-section' }
+          : improvePayload;
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(bodyToSend)
+        });
+
+        if (res.ok) {
+          const result = await res.json();
+          return result.data || result;
+        }
+
+        if (res.status === 404) continue;
+        const errBody = await res.json().catch(() => ({}));
+        lastErrorMessage = errBody.message || errBody.error || `HTTP ${res.status}`;
+        break;
+      } catch (err) {
+        lastErrorMessage = err.message;
+      }
+    }
+
+    throw new Error(lastErrorMessage || 'Failed to improve section.');
+  }, []);
+
+  const getBlogAudit = useCallback(
+    (blogId) => {
+      return blogAudits[blogId] || null;
+    },
+    [blogAudits]
+  );
+
+  const saveBlogAudit = useCallback((blogId, audit) => {
+    setBlogAudits((prev) => ({ ...prev, [blogId]: audit }));
+  }, []);
+
   // Update existing blog
   const updateBlog = useCallback((id, updatedFields) => {
     setBlogs((prev) =>
@@ -289,6 +430,11 @@ export const BlogProvider = ({ children }) => {
         clearActiveTemplate,
         generateBlog,
         generateOutline,
+        analyzeBlog,
+        improveSection,
+        blogAudits,
+        getBlogAudit,
+        saveBlogAudit,
         updateBlog,
         deleteBlog,
         getBlogById,

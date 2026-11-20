@@ -17,6 +17,22 @@ export const generateGeminiBlogController = async (req, res) => {
       });
     }
 
+    if (payload.mode === 'analyze') {
+      const audit = await geminiService.analyzeBlog(payload);
+      return res.status(200).json({
+        success: true,
+        data: audit
+      });
+    }
+
+    if (payload.mode === 'improve-section') {
+      const fix = await geminiService.improveSection(payload);
+      return res.status(200).json({
+        success: true,
+        data: fix
+      });
+    }
+
     const blog = await geminiService.generateBlog(payload);
     return res.status(200).json({
       success: true,
