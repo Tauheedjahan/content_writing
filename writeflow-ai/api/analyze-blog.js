@@ -144,14 +144,6 @@ function formatUserFriendlyError(errOrDiagnosis, statusCode = 502) {
   };
 }
 
-export {
-  sanitizeBlogMarkdown,
-  ContentDeduplicator,
-  extractBriefConstraints,
-  validateBlogOutput,
-  safeParseGeminiAuditJson
-};
-
 /**
  * Computes section-by-section word count guidance and targets based on user input.
  */
@@ -630,33 +622,6 @@ async function callGeminiWithAutoDiscovery(apiKey, requestPayload) {
  * - Direct Markdown fallback (when model outputs improved markdown directly without JSON envelope)
  */
 
-function isAuthorCheck(chk) {
-  if (!chk) return false;
-  const name = (typeof chk === 'string' ? chk : chk.name || chk.title || chk.checkpoint || '').toLowerCase();
-  const reason = (chk.reason || chk.issue || chk.recommendation || '').toLowerCase();
-  const dim = (chk.dimension || '').toLowerCase();
-
-  // Specifically check for author bio, author credentials, bylines, or author profiles
-  // Note: Must NOT match "Authoritativeness" or "Authoritative" which are core E-E-A-T pillars evaluating content/citations!
-  if (dim.includes('authoritativeness') || name.includes('authoritative') || reason.includes('authoritative')) {
-    return (
-      /\b(?:author\s+bio|author\s+profile|author\s+byline|author\s+credentials|about\s+the\s+author|author\s+information|author\s+section)\b/i.test(name) ||
-      /\b(?:author\s+bio|author\s+profile|author\s+byline|author\s+credentials|about\s+the\s+author|author\s+information|author\s+section)\b/i.test(reason)
-    );
-  }
-
-  return (
-    /\b(?:author|authors|author's|byline|biography)\b/i.test(name) ||
-    /\b(?:author\s+bio|author\s+credentials|author\s+profile|byline|author\s+information)\b/i.test(reason)
-  );
-}
-
-
-/**
- * Detects whether an audit checkpoint or recommendation is author-related.
- * Users manage author profiles on their CMS platform; author sections and bio
- * checks are completely excluded from the SEO audit engine and scoring calculations.
- */
 function isAuthorCheck(chk) {
   if (!chk) return false;
   const name = (typeof chk === 'string' ? chk : chk.name || chk.title || chk.checkpoint || '').toLowerCase();

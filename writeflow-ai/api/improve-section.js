@@ -144,14 +144,6 @@ function formatUserFriendlyError(errOrDiagnosis, statusCode = 502) {
   };
 }
 
-export {
-  sanitizeBlogMarkdown,
-  ContentDeduplicator,
-  extractBriefConstraints,
-  validateBlogOutput,
-  safeParseGeminiAuditJson
-};
-
 /**
  * Computes section-by-section word count guidance and targets based on user input.
  */
