@@ -395,6 +395,55 @@ function isRetryableError(err) {
  * executes limited exponential backoff only for retryable errors,
  * and automatically cascades across models if an empty candidate is returned.
  */
+// In-memory cache for verified supported Gemini model
+let cachedGeminiModel = null;
+
+async function queryGeminiModelsApi(apiKey) {
+  if (cachedGeminiModel) return [cachedGeminiModel];
+  try {
+    const res = await fetchWithTimeout(
+      `https://generativelanguage.googleapis.com/v1beta/models?key=${apiKey.trim()}`,
+      { method: 'GET' },
+      8000
+    );
+    if (!res.ok) return [];
+    const data = await res.json();
+    const available = (data.models || [])
+      .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+      .map(m => ({ model: m.name.replace(/^models\//, ''), apiVersion: 'v1beta' }));
+
+    const priority = [
+      'gemini-3.8-flash',
+      'gemini-2.5-flash',
+      'gemini-2.0-flash',
+      'gemini-2.0-flash-001',
+      'gemini-1.5-flash',
+      'gemini-1.5-flash-latest',
+      'gemini-1.5-pro'
+    ];
+
+    available.sort((a, b) => {
+      const idxA = priority.indexOf(a.model);
+      const idxB = priority.indexOf(b.model);
+      if (idxA !== -1 && idxB !== -1) return idxA - idxB;
+      if (idxA !== -1) return -1;
+      if (idxB !== -1) return 1;
+      const isFlashA = a.model.includes('flash') ? 0 : 1;
+      const isFlashB = b.model.includes('flash') ? 0 : 1;
+      return isFlashA - isFlashB;
+    });
+
+    if (available.length > 0) {
+      cachedGeminiModel = available[0];
+      console.log(`[Gemini Models API] Discovered available model with generateContent: ${cachedGeminiModel.model}`);
+    }
+    return available;
+  } catch (err) {
+    console.warn('[Gemini Models API Query Warning]:', redactSensitiveInfo(err.message));
+    return [];
+  }
+}
+
 async function callGeminiWithAutoDiscovery(apiKey, requestPayload) {
   const userSpecifiedModel = process.env.GEMINI_MODEL
     ? process.env.GEMINI_MODEL.trim().replace(/^models\//, '')
@@ -418,15 +467,19 @@ async function callGeminiWithAutoDiscovery(apiKey, requestPayload) {
 
   // Canonical high-speed modern models that natively support v1beta, system_instruction, and JSON/Markdown modes.
   // Prioritizes v1beta models directly without listModels GET latency (saving 12-24s per request).
+  // Canonical modern models that natively support v1beta, system_instruction, and JSON/Markdown modes.
+  // Prioritizes gemini-3.8-flash first as preferred, followed by contemporary Gemini 2.x/3.x flash models.
+  // Eliminates outdated v1 endpoint calls for flash models to prevent "not found for API version v1" errors.
   const primaryCandidates = [
     ...(userSpecifiedModel ? [{ model: userSpecifiedModel, apiVersion: 'v1beta' }] : []),
-    { model: 'gemini-1.5-flash', apiVersion: 'v1beta' },
-    { model: 'gemini-1.5-pro', apiVersion: 'v1beta' },
+    ...(cachedGeminiModel ? [cachedGeminiModel] : []),
+    { model: 'gemini-3.8-flash', apiVersion: 'v1beta' },
+    { model: 'gemini-2.5-flash', apiVersion: 'v1beta' },
     { model: 'gemini-2.0-flash', apiVersion: 'v1beta' },
+    { model: 'gemini-2.0-flash-001', apiVersion: 'v1beta' },
+    { model: 'gemini-1.5-flash', apiVersion: 'v1beta' },
     { model: 'gemini-1.5-flash-latest', apiVersion: 'v1beta' },
-    { model: 'gemini-1.5-pro-latest', apiVersion: 'v1beta' },
-    ...(userSpecifiedModel ? [{ model: userSpecifiedModel, apiVersion: 'v1' }] : []),
-    { model: 'gemini-1.5-flash', apiVersion: 'v1' }
+    { model: 'gemini-1.5-pro', apiVersion: 'v1beta' }
   ];
 
   const candidateList = [];
@@ -605,6 +658,31 @@ async function callGeminiWithAutoDiscovery(apiKey, requestPayload) {
         }
         break; // Advance to next model in candidateList
       }
+    }
+  }
+
+  // Dynamic fallback: If static candidates failed and Models API wasn't checked, query live supported models
+  if (!cachedGeminiModel) {
+    console.log('[Gemini AutoDiscovery] Candidate models exhausted. Querying Gemini Models API for verified supported models...');
+    const discovered = await queryGeminiModelsApi(apiKey);
+    for (const { model, apiVersion } of discovered) {
+      if (candidateList.some(c => c.model === model && c.apiVersion === apiVersion)) continue;
+      const endpoint = `https://generativelanguage.googleapis.com/${apiVersion}/models/${model}:generateContent?key=${apiKey.trim()}`;
+      try {
+        const response = await fetchWithTimeout(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payloadWithSafety)
+        }, timeoutMs);
+        if (response.ok) {
+          const data = await response.json();
+          const extractedText = extractTextFromGeminiResponse(data);
+          if (extractedText && extractedText.trim().length > 0) {
+            cachedGeminiModel = { model, apiVersion };
+            return { success: true, data, rawContent: extractedText, usedModel: model, apiVersion };
+          }
+        }
+      } catch (_) {}
     }
   }
 
