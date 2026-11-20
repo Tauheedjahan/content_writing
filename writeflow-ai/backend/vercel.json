@@ -1,6 +1,5 @@
 {
   "version": 2,
-  "maxDuration": 90,
   "rewrites": [
     { "source": "/(.*)", "destination": "/src/server.js" }
   ]
