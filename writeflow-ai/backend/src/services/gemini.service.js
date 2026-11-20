@@ -208,6 +208,101 @@ async function callGeminiWithAutoDiscovery(apiKey, requestPayload) {
   return { success: false, error: lastError };
 }
 
+/**
+ * Resilient JSON parser for Section Improvement responses.
+ * Handles:
+ * - Clean JSON
+ * - Code-fence wrapped JSON
+ * - JSON with unescaped literal newlines in strings
+ * - JSON with unescaped quotes in strings
+ * - Truncated JSON
+ * - Direct Markdown fallback (when model outputs improved markdown directly without JSON envelope)
+ */
+export function parseImproveSectionResponse(rawText, fallbackSectionTitle = '') {
+  if (!rawText || typeof rawText !== 'string') {
+    throw new Error('Empty improvement response received from Gemini.');
+  }
+
+  let text = rawText.trim();
+
+  // 1. Strip markdown fences: ```json ... ``` or ```markdown ... ``` or ``` ... ```
+  text = text.replace(/^```(?:json|markdown)?\s*/i, '').replace(/\s*```$/i, '').trim();
+
+  // 2. Try direct JSON parse
+  try {
+    const parsed = JSON.parse(text);
+    if (parsed && typeof parsed === 'object') {
+      const improved = parsed.improvedSection || parsed.improved_section || parsed.section || parsed.content || parsed.text;
+      const explanation = parsed.explanation || parsed.summary || parsed.notes || 'Section improved based on editorial recommendation.';
+      if (improved && typeof improved === 'string') {
+        return {
+          improvedSection: improved.trim(),
+          explanation: typeof explanation === 'string' ? explanation.trim() : JSON.stringify(explanation)
+        };
+      }
+    }
+  } catch (_) {}
+
+  // 3. Extract JSON object substring between first '{' and last '}'
+  const firstBrace = text.indexOf('{');
+  const lastBrace = text.lastIndexOf('}');
+  if (firstBrace !== -1 && lastBrace > firstBrace) {
+    const jsonCandidate = text.substring(firstBrace, lastBrace + 1);
+    try {
+      const parsed = JSON.parse(jsonCandidate);
+      if (parsed && typeof parsed === 'object') {
+        const improved = parsed.improvedSection || parsed.improved_section || parsed.section || parsed.content || parsed.text;
+        const explanation = parsed.explanation || parsed.summary || parsed.notes || 'Section improved based on editorial recommendation.';
+        if (improved && typeof improved === 'string') {
+          return {
+            improvedSection: improved.trim(),
+            explanation: typeof explanation === 'string' ? explanation.trim() : JSON.stringify(explanation)
+          };
+        }
+      }
+    } catch (_) {
+      // 4. Try regex extraction from the jsonCandidate (handles unescaped newlines/quotes!)
+      const improvedMatch = jsonCandidate.match(/"(?:improvedSection|improved_section|section|content)"\s*:\s*"([\s\S]*?)"\s*,\s*"(?:explanation|summary|notes)"\s*:\s*"([\s\S]*?)"\s*\}/i)
+        || jsonCandidate.match(/"(?:improvedSection|improved_section|section|content)"\s*:\s*"([\s\S]*?)"\s*\}/i);
+
+      if (improvedMatch) {
+        const rawImproved = improvedMatch[1];
+        const rawExplanation = improvedMatch[2] || 'Section improved based on editorial recommendation.';
+        const unescapedImproved = rawImproved
+          .replace(/\\n/g, '\n')
+          .replace(/\\r/g, '\r')
+          .replace(/\\t/g, '\t')
+          .replace(/\\"/g, '"')
+          .replace(/\\\\/g, '\\');
+        const unescapedExp = rawExplanation
+          .replace(/\\n/g, '\n')
+          .replace(/\\"/g, '"');
+
+        return {
+          improvedSection: unescapedImproved.trim(),
+          explanation: unescapedExp.trim()
+        };
+      }
+    }
+  }
+
+  // 5. If model returned Markdown directly without JSON container
+  let markdownCandidate = text;
+  const preambleMatch = markdownCandidate.match(/^(?:Here is the improved section[^\n]*|Here is the updated section[^\n]*|Improved section:?)\s*\n+/i);
+  if (preambleMatch) {
+    markdownCandidate = markdownCandidate.substring(preambleMatch[0].length).trim();
+  }
+
+  if (markdownCandidate.length > 20) {
+    return {
+      improvedSection: markdownCandidate.trim(),
+      explanation: 'Rewritten with direct technical evidence and authoritative context following editorial recommendations.'
+    };
+  }
+
+  throw new Error('Failed to parse section improvement JSON.');
+}
+
 export class GeminiService {
   /**
    * Stage 1: Generates an Editorial Strategy & Section Outline for approval
@@ -817,6 +912,18 @@ REMINDER: Return ONLY a single valid JSON object following the required schema. 
       throw new Error('Original section content or title is required to improve.');
     }
 
+    // Extract targeted section if full document was sent
+    let focusedSectionText = originalSection;
+    if (sectionTitle && originalSection && originalSection.length > 1500 && originalSection.includes('## ')) {
+      const cleanTitle = sectionTitle.replace(/^\d+[\.\)]\s*/, '').trim();
+      const escapedTitle = cleanTitle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const escapedFull = sectionTitle.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const match = originalSection.match(new RegExp(`(#{2,4}\\s+(?:\\d+[\\.\\)]\\s+)?(?:${escapedTitle}|${escapedFull})[^\\n]*\\n)([\\s\\S]*?)(?=\\n#{2,3}\\s+|$)`, 'i'));
+      if (match) {
+        focusedSectionText = match[0].trim();
+      }
+    }
+
     const systemInstruction = `You are WRITEFlow AI's Content Improvement Assistant.
 Your mission is to rewrite and enhance a specific section of a blog article based on an editorial audit recommendation.
 
@@ -824,11 +931,12 @@ RULES:
 1. Preserve the original author's tone (${writingTone}) and language (${language}).
 2. Directly implement the recommendation without changing the core meaning or introducing fabricated claims or fake URLs.
 3. Keep the output formatted in clean Markdown ready to be dropped right into the article.
-4. Output JSON:
+4. Output ONLY a valid JSON object adhering strictly to this schema:
 {
   "improvedSection": "The complete rewritten Markdown text of this section including heading if applicable",
   "explanation": "Concise bullet-point summary of what was improved and why"
-}`;
+}
+CRITICAL: Ensure the JSON string values have properly escaped quotes and newlines.`;
 
     const userPrompt = `Please improve this specific section based on the audit recommendation:
 
@@ -840,7 +948,7 @@ RECOMMENDATION: ${recommendation}
 ${example ? `CONCRETE EXAMPLE / GUIDANCE: ${example}` : ''}
 
 ORIGINAL SECTION TEXT:
-${originalSection || `[Draft content under heading: ${sectionTitle}]`}
+${focusedSectionText || `[Draft content under heading: ${sectionTitle}]`}
 
 Return ONLY valid JSON.`;
 
@@ -863,17 +971,7 @@ Return ONLY valid JSON.`;
     const raw = res.data.candidates?.[0]?.content?.parts?.[0]?.text;
     if (!raw) throw new Error('Empty improvement response.');
 
-    let clean = raw.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
-    try {
-      return JSON.parse(clean);
-    } catch (_) {
-      const fb = clean.indexOf('{');
-      const lb = clean.lastIndexOf('}');
-      if (fb !== -1 && lb > fb) {
-        return JSON.parse(clean.substring(fb, lb + 1));
-      }
-      throw new Error('Failed to parse section improvement JSON.');
-    }
+    return parseImproveSectionResponse(raw, sectionTitle);
   }
 }
 

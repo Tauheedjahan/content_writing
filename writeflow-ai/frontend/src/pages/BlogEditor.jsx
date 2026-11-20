@@ -279,33 +279,57 @@ const BlogEditor = () => {
   const handleApplySectionFix = async (fixRequest) => {
     // If requesting text generation
     if (!fixRequest.applyImmediate) {
+      const fullText = isEditing ? editableContent : (activeBlog?.content_markdown || '');
+      let focusedSection = '';
+
+      if (fixRequest.sectionTitle && fullText) {
+        const cleanTitle = fixRequest.sectionTitle.replace(/^\d+[\.\)]\s*/, '').trim();
+        const escapedTitle = cleanTitle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const escapedFull = fixRequest.sectionTitle.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const sectionMatch = fullText.match(
+          new RegExp(`(#{2,4}\\s+(?:\\d+[\\.\\)]\\s+)?(?:${escapedTitle}|${escapedFull})[^\\n]*\\n)([\\s\\S]*?)(?=\\n#{2,3}\\s+|$)`, 'i')
+        );
+        if (sectionMatch) {
+          focusedSection = sectionMatch[0].trim();
+        }
+      }
+
       return improveSection({
         sectionTitle: fixRequest.sectionTitle,
         issue: fixRequest.issue,
         recommendation: fixRequest.recommendation,
         example: fixRequest.example,
-        originalSection: isEditing ? editableContent : activeBlog.content_markdown,
-        topic: activeBlog.topic || activeBlog.title,
-        primaryKeyword: activeBlog.primary_keyword,
-        writingTone: activeBlog.writing_tone || 'Conversational',
-        language: activeBlog.language || 'English'
+        originalSection: focusedSection || fullText,
+        topic: activeBlog?.topic || activeBlog?.title,
+        primaryKeyword: activeBlog?.primary_keyword,
+        writingTone: activeBlog?.writing_tone || 'Conversational',
+        language: activeBlog?.language || 'English'
       });
     }
 
     // If applying accepted fix to article
     if (fixRequest.applyImmediate && fixRequest.improvedText) {
-      const currentText = isEditing ? editableContent : activeBlog.content_markdown || '';
+      const currentText = isEditing ? editableContent : (activeBlog?.content_markdown || '');
       const sectionHeading = fixRequest.sectionTitle ? fixRequest.sectionTitle.trim() : '';
 
       let updatedText = currentText;
 
-      // Try to find the section by heading
-      const headingRegex = new RegExp(`(##+\\s+[^\\n]*${sectionHeading.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[^\\n]*\\n)([\\s\\S]*?)(?=\\n##+|$)`, 'i');
+      // Match with or without number prefixes (e.g. "5. SiteGround" vs "SiteGround")
+      const cleanTitle = sectionHeading.replace(/^\d+[\.\)]\s*/, '').trim();
+      const escapedTitle = cleanTitle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const escapedFull = sectionHeading.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const headingRegex = new RegExp(`(#{2,4}\\s+(?:\\d+[\\.\\)]\\s+)?(?:${escapedTitle}|${escapedFull})[^\\n]*\\n)([\\s\\S]*?)(?=\\n#{2,3}\\s+|$)`, 'i');
+
       if (headingRegex.test(currentText)) {
-        updatedText = currentText.replace(headingRegex, `${fixRequest.improvedText}\n\n`);
+        updatedText = currentText.replace(headingRegex, `${fixRequest.improvedText.trim()}\n\n`);
       } else {
-        // Append before conclusion or at end
-        updatedText = `${currentText}\n\n${fixRequest.improvedText}`;
+        // Place before Conclusion or at the end
+        const concMatch = updatedText.match(/\n(#{2}\s+(?:Conclusion|Wrapping\s+Up|Summary))/i);
+        if (concMatch && concMatch.index) {
+          updatedText = updatedText.substring(0, concMatch.index) + `\n\n${fixRequest.improvedText.trim()}\n\n` + updatedText.substring(concMatch.index);
+        } else {
+          updatedText = `${currentText}\n\n${fixRequest.improvedText.trim()}`;
+        }
       }
 
       if (isEditing) {
