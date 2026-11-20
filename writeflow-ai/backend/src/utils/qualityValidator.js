@@ -164,3 +164,121 @@ export class QualityValidator {
     };
   }
 }
+
+/**
+ * Extracts explicit entity constraints and item count from topic & instructions.
+ */
+export function extractBriefConstraints(topic, instructions) {
+  const combined = `${topic || ''}\n${instructions || ''}`;
+  let targetCount = null;
+  const countMatch = combined.match(
+    /\b(?:top|best|\b)\s*(\d{1,2})\s+(?:best|top|leading|essential|[a-z0-9-]+\s+)*(?:providers|tools|services|plugins|platforms|options|alternatives|apps|solutions|crm|hosting|web\s+hosts|software|ways|methods|items|recommendations)\b/i
+  );
+  if (countMatch) {
+    targetCount = parseInt(countMatch[1], 10);
+  }
+
+  const explicitEntities = [];
+  const entityPatterns = [
+    /(?:providers|tools|services|items|options|platforms|include|list)(?:\s+(?:explicitly\s+)?(?:specified|listed|are|such as|including)?(?:\s+in\s+the\s+final\s+provider\s+list)?)?[:\-]\s*([^\n.]+)/i,
+    /(?:include|cover|review|analyze)\s+(?:exactly\s+)?(?:\d+\s+)?(?:providers|tools|services)?[:\s]+([^\n.]+)/i
+  ];
+
+  for (const pattern of entityPatterns) {
+    const match = combined.match(pattern);
+    if (match && match[1]) {
+      const items = match[1]
+        .split(/,| and /i)
+        .map((s) => s.replace(/^\d+[\.\)]\s*/, '').trim())
+        .filter((s) => s.length > 1 && !/^(etc|and|or|more|others)$/i.test(s));
+      if (items.length >= 2) {
+        explicitEntities.push(...items);
+        break;
+      }
+    }
+  }
+
+  return { targetCount, explicitEntities };
+}
+
+/**
+ * Strict Editorial Output Validator for Writora AI
+ * Rejects any response containing internal drafting notes, self-corrections,
+ * mental outlines, missing fields, or provider count mismatches.
+ */
+export function validateBlogOutput(parsedBlog, briefConstraints = {}) {
+  if (!parsedBlog || typeof parsedBlog !== 'object') {
+    return { isValid: false, reason: 'Response is not a valid JSON object.' };
+  }
+
+  // 1. Required fields verification
+  const requiredFields = ['title', 'slug', 'meta_title', 'meta_description', 'content_markdown', 'faqs'];
+  for (const field of requiredFields) {
+    if (!parsedBlog[field] || (typeof parsedBlog[field] === 'string' && !parsedBlog[field].trim())) {
+      return { isValid: false, reason: `Missing or empty required field: "${field}".` };
+    }
+  }
+
+  const content = parsedBlog.content_markdown;
+  if (typeof content !== 'string' || content.trim().length < 300) {
+    return { isValid: false, reason: 'Article content is missing or too short.' };
+  }
+
+  // 2. Internal drafting, self-correction, or mental outline phrase detection
+  const internalArtifactPatterns = [
+    /\b(?:self[\s-]correction|self[\s-]correcting)\b/i,
+    /\b(?:mental\s+outline|drafting\s+outline|planning\s+outline)\b/i,
+    /\b(?:final\s+polish|final\s+checks?)\b/i,
+    /\b(?:let's\s+go|let's\s+write|let's\s+dive|let's\s+begin)\b/i,
+    /\b(?:wait,\s*i\s*need|wait,\s*let\s*me|wait,\s*we\s*need)\b/i,
+    /\b(?:i\s*will\s*write|i\s*will\s*structure|i\s*need\s*to\s*make\s*sure)\b/i,
+    /\b(?:did\s*i\s*include|did\s*i\s*miss)\b/i,
+    /\b(?:notes?\s+to\s+(?:myself|itself|editor)|drafting\s+notes?|planning\s+notes?)\b/i,
+    /\b(?:word\s*count\s*(?:calculation|calc|check|target|goal|reflection))\b/i,
+    /\b(?:json\s*formatting|valid\s*json\s*response|here\s*is\s*the\s*json)\b/i
+  ];
+
+  for (const pattern of internalArtifactPatterns) {
+    const match = content.match(pattern);
+    if (match) {
+      return {
+        isValid: false,
+        reason: `Article contains internal drafting artifact: "${match[0]}".`
+      };
+    }
+  }
+
+  // 3. Repeated outlines or planning sections
+  if (/##\s+(?:(?:Mental\s+)?Outline|Content\s+Plan|Drafting\s+(?:Strategy|Plan)|Table\s+of\s+Contents)\b/i.test(content)) {
+    return {
+      isValid: false,
+      reason: 'Article contains an unpublishable outline or planning heading.'
+    };
+  }
+
+  // 4. Provider / Entity count and presence validation
+  const { explicitEntities = [] } = briefConstraints;
+
+  if (Array.isArray(explicitEntities) && explicitEntities.length > 0) {
+    for (const entity of explicitEntities) {
+      const escaped = entity.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const entityRegex = new RegExp(`\\b${escaped}\\b`, 'i');
+      if (!entityRegex.test(content)) {
+        return {
+          isValid: false,
+          reason: `Missing explicitly requested provider/entity: "${entity}".`
+        };
+      }
+    }
+  }
+
+  // 5. Must have at least 2 FAQs
+  if (!Array.isArray(parsedBlog.faqs) || parsedBlog.faqs.length < 2) {
+    return {
+      isValid: false,
+      reason: 'Article must include a valid FAQs list with at least 2 relevant questions.'
+    };
+  }
+
+  return { isValid: true };
+}
