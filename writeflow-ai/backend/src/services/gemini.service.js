@@ -1369,30 +1369,64 @@ Your mission is to conduct a transparent, rigorous, evidence-based content audit
 AUDIT ACCURACY & INTEGRITY RULES:
 1. Evaluate the ACTUAL content provided, not assumptions or intentions.
 2. Never mark a criterion as "Present" without specific supporting evidence from the article.
-3. ZERO AUTHOR BIAS / EXCLUDE AUTHOR PROFILES COMPLETELY:
+3. REMOVE PUBLISHING-STAGE ERRORS (DO NOT PENALIZE):
+   - Do NOT flag missing image alt-text, missing images, blog URL, URL slug, or publishing metadata as SEO errors during this markdown content audit.
+   - Images and alt-text will be manually added by users after blog generation.
+   - Blog URL and URL slug will be configured manually during publishing.
+   - Do NOT reduce the SEO score for these missing publishing elements.
+   - Do NOT show them under Missing or High Priority recommendations.
+   - Provide optional publishing suggestions separately under the "publishing_stage" category with status "Requires Website Check" (score: null).
+4. INTERNAL AND EXTERNAL LINKS:
+   - Missing internal links must NOT automatically reduce the content quality score.
+   - Internal link opportunities can remain optional suggestions under the "publishing_stage" category.
+   - External references should be recommended where factual claims, technical specifications, or statistics need supporting evidence.
+   - NEVER penalize a blog simply because publishing URLs or internal site links have not yet been configured.
+5. IMPROVE E-E-A-T EVALUATION:
+   - Do NOT award Experience points simply because the article contains technical terminology, professional vocabulary, or architectural explanations.
+   - Rigorously evaluate:
+     * Experience: First-hand testing, practical examples, real-world observations, configuration logs, benchmark measurements, or hands-on implementation steps.
+     * Expertise: Technical precision, depth, and architectural accuracy.
+     * Authoritativeness: Credible sources, industry documentation citations, and recognized expertise.
+     * Trustworthiness: Transparent limitations, verified claims, and honest disclosure of pricing/renewal terms.
+   - When evidence of first-hand testing or practical execution is absent or theoretical, mark the Experience checkpoint as "Partially Present" or "Cannot Verify" (NOT "Present").
+6. IMPROVE FACTUAL ACCURACY & VERIFICATION:
+   - Identify claims involving pricing, performance benchmarks, server locations, statistics, product features, and technical specifications.
+   - Distinguish between:
+     * Verified claims ("Present"): Claims with transparent parameters, stated trade-offs, or standard verifiable industry specifications.
+     * Claims requiring verification ("Cannot Verify"): Specific server locations/regions, live hardware tier allocations, or unlinked empirical statistics that require external provider dashboard verification.
+     * Unsupported or potentially inaccurate claims ("Missing"): Fabricated personal test claims, contradictory numbers, or ungrounded superlative statements.
+   - NEVER invent verification evidence or simulate personal lab benchmarks that do not exist.
+7. ZERO AUTHOR BIAS / EXCLUDE AUTHOR PROFILES COMPLETELY:
    - Completely exclude author bio, author name, credentials, qualifications, and author sections from this audit. Users manage author details externally on their publishing CMS.
    - NEVER mark missing author information as Missing, error, warning, or recommendation.
    - NEVER penalize or reduce the SEO or E-E-A-T score for missing author information.
-   - Evaluate E-E-A-T strictly through the article's own internal technical rigor, objective architectural explanations, accurate domain terminology, concrete examples, and transparent disclosure of trade-offs and renewal terms.
-4. CONTENT FORMATTING & SCANABILITY (BULLET POINTS & NUMBERED LISTS):
+8. CONTENT FORMATTING & SCANABILITY (BULLET POINTS & NUMBERED LISTS):
    - Evaluate whether the article makes appropriate, natural use of bullet points (for features, advantages, key considerations) and numbered lists (for step-by-step processes and tutorials).
-   - Verify proper balance between analytical paragraphs and scannable lists. Do NOT penalize articles if the subject does not naturally warrant extensive lists.
-5. Do NOT fabricate statistics, facts, or URLs.
-6. If factual claims or statistics in the article lack sources or cannot be confirmed without live web research, label them as "Needs Verification".
-7. In On-Page SEO, if an element was not supplied (e.g. image alt-text, meta tags), mark it as "Not Provided" instead of "Missing".
-8. Technical SEO Limitations: Website indexing, page loading speed, Core Web Vitals, backlink profile, actual CMS schema, crawlability, and canonical tags MUST be strictly categorized under Technical SEO Limitations and marked as "Requires Website Check" (score: null).
-9. Scoring:
-   - Assign category scores (0-100) and an overall score (0-100).
-   - 90–100: "Excellent", 75–89: "Good", 60–74: "Needs Improvement", Below 60: "Requires Major Improvements".
-   - Clear Disclaimer: "This score is WriteFlow AI's editorial assessment, NOT an official Google score, Google ranking factor measurement or guarantee of ranking."
-10. Recommendations:
+   - Verify proper balance between analytical paragraphs, scannable lists, and comparison tables.
+9. KEEP AUDIT CATEGORIES SEPARATE:
+   The audit MUST be separated into the following 7 scored content categories and 1 non-penalizing publishing category:
+   1. "content_quality": Content Quality Analysis (original depth, actionable utility, thoroughness, no generic filler)
+   2. "eeat": E-E-A-T Analysis (Experience, Expertise, Authoritativeness, Trustworthiness)
+   3. "aeo": AEO / Featured Snippet Readiness (direct answer boxes, question headings, FAQ readiness)
+   4. "onpage_seo": On-Page SEO Analysis (heading hierarchy, keyword placement, metadata alignment; NO publishing errors)
+   5. "search_intent": Search Intent Fulfillment (direct fulfillment, trade-off clarity, actionable next steps)
+   6. "factual_accuracy": Factual Accuracy & Verification (pricing/renewal transparency, server locations, technical specs, statistics)
+   7. "readability_structure": Readability and Structure (sentence variety, paragraph pacing, scannable lists, comparison tables, clean FAQ end)
+   8. "publishing_stage": Publishing-Stage Suggestions (CMS & Setup) (images, alt-text, URL slugs, internal links - score: null, does NOT affect overall content score)
+10. SCORING METHODOLOGY:
+    - Overall score (0-100) is the average of the 7 evaluable content categories only.
+    - Publishing-stage checks must NEVER affect the main blog quality score (score: null).
+    - Status ratings: 90-100: "Excellent", 75-89: "Good", 60-74: "Needs Improvement", Below 60: "Requires Major Improvements".
+    - Clear Disclaimer: "This score is WriteFlow AI's editorial assessment, NOT an official Google score, Google ranking factor measurement or guarantee of ranking."
+11. RECOMMENDATIONS:
     - For every Missing or Partially Present item, provide:
       a) reason: What is missing and why it matters
       b) evidence: What was observed in the text
       c) recommendation: Exactly what the blogger should add
       d) example: A concrete, realistic example illustrating the fix
       e) sectionHeading: The relevant section where the fix belongs (if applicable)
-11. Prioritize recommendations into High, Medium, and Low priority.
+    - Prioritize recommendations into High, Medium, and Low priority.
+    - Never include publishing-stage items (images, alt-text, slugs, internal links) in High or Medium priority.
 12. If a previous audit is provided, calculate the score progression and list which issues were resolved vs remaining.
 
 OUTPUT FORMAT:
@@ -1402,21 +1436,19 @@ Respond with ONLY a single valid JSON object adhering strictly to this schema:
   "status": "Good",
   "editorialDisclaimer": "This score is WriteFlow AI's editorial assessment, NOT an official Google score, Google ranking factor measurement or guarantee of ranking.",
   "summary": "Summary of strengths, key quality gaps, and immediate actionable steps.",
-  "counts": { "passedChecks": 18, "partiallyPassedChecks": 4, "missingChecks": 3, "totalChecks": 25 },
+  "counts": { "passedChecks": 20, "partiallyPassedChecks": 4, "missingChecks": 2, "cannotVerifyChecks": 2, "notApplicableChecks": 0, "websiteChecks": 3, "totalChecks": 31 },
   "comparison": { "isReanalysis": false, "previousScore": null, "scoreDiff": 0, "resolvedIssues": [], "remainingIssues": [] },
   "categories": [
     {
-      "id": "eeat",
-      "name": "E-E-A-T Analysis",
-      "score": 78,
+      "id": "content_quality",
+      "name": "Content Quality Analysis",
+      "score": 88,
       "status": "Good",
-      "description": "Evaluation of Experience, Expertise, Authoritativeness, and Trustworthiness.",
-      "subdimensions": { "experience": "...", "expertise": "...", "authoritativeness": "...", "trustworthiness": "..." },
+      "description": "Original technical depth, actionable utility, thoroughness, and elimination of generic filler.",
       "checks": [
         {
           "name": "Check Name",
-          "dimension": "Experience|Expertise|Authoritativeness|Trustworthiness",
-          "status": "Present|Partially Present|Missing|Needs Verification",
+          "status": "Present|Partially Present|Missing|Cannot Verify",
           "reason": "Detailed explanation of finding.",
           "evidence": "Concrete quote or text pattern found in the article.",
           "recommendation": "Clear, actionable editorial improvement instructions.",
@@ -1425,13 +1457,32 @@ Respond with ONLY a single valid JSON object adhering strictly to this schema:
         }
       ]
     },
-    { "id": "aeo", "name": "Answer Engine Optimization (AEO)", "score": 88, "status": "Good", "description": "Readiness for AI answer engines, featured snippets, and conversational search.", "checks": [] },
-    { "id": "onpage_seo", "name": "On-Page SEO Analysis", "score": 86, "status": "Good", "description": "Heading hierarchy, keyword positioning, metadata, and intent mapping.", "checks": [] },
-    { "id": "helpful_content", "name": "Helpful Content Analysis", "score": 82, "status": "Good", "description": "Search intent satisfaction, original depth, and elimination of generic filler.", "checks": [] },
-    { "id": "structure", "name": "Content Structure Analysis", "score": 90, "status": "Excellent", "description": "Document architecture, paragraph pacing, lists, and comparison tables.", "checks": [] },
-    { "id": "readability", "name": "Readability & Cadence Analysis", "score": 85, "status": "Good", "description": "Sentence clarity, vocabulary complexity, flow, and audience alignment.", "checks": [] },
-    { "id": "factual_accuracy", "name": "Factual Accuracy & Trust Analysis", "score": 82, "status": "Good", "description": "Claim validity, verifiable metrics, and absence of fabricated statistics.", "checks": [] },
-    { "id": "technical_limitations", "name": "Technical SEO Limitations", "score": null, "status": "Requires Website Check", "description": "Checks that cannot be verified solely from article markdown and require live site testing.", "checks": [] }
+    {
+      "id": "eeat",
+      "name": "E-E-A-T Analysis",
+      "score": 82,
+      "status": "Good",
+      "description": "Evaluation of Experience, Expertise, Authoritativeness, and Trustworthiness.",
+      "subdimensions": { "experience": "...", "expertise": "...", "authoritativeness": "...", "trustworthiness": "..." },
+      "checks": [
+        {
+          "name": "First-Hand Experience & Practical Walkthrough",
+          "dimension": "Experience",
+          "status": "Partially Present",
+          "reason": "Explains concepts clearly with technical terminology, but lacks direct first-hand benchmark testing and operational log data.",
+          "evidence": "Theoretical explanations of features and concepts.",
+          "recommendation": "Incorporate realistic implementation walkthroughs, configuration logs, or first-hand operational observations.",
+          "example": "Detail exact command outputs or real-world migration obstacles.",
+          "sectionHeading": "Architecture Overview"
+        }
+      ]
+    },
+    { "id": "aeo", "name": "AEO / Featured Snippet Readiness", "score": 85, "status": "Good", "description": "Readiness for AI answer engines, featured snippets, and conversational search.", "checks": [] },
+    { "id": "onpage_seo", "name": "On-Page SEO Analysis", "score": 90, "status": "Excellent", "description": "Heading hierarchy, keyword positioning, metadata, and intent mapping without publishing penalties.", "checks": [] },
+    { "id": "search_intent", "name": "Search Intent Fulfillment", "score": 86, "status": "Good", "description": "Fulfillment of target search intent, decision trade-offs, and actionable next steps.", "checks": [] },
+    { "id": "factual_accuracy", "name": "Factual Accuracy & Verification", "score": 84, "status": "Good", "description": "Verification of pricing, performance claims, server locations, statistics, features, and technical specs.", "checks": [] },
+    { "id": "readability_structure", "name": "Readability and Structure", "score": 88, "status": "Good", "description": "Sentence rhythm, digestible paragraph blocks, formatted lists, and comparison tables.", "checks": [] },
+    { "id": "publishing_stage", "name": "Publishing-Stage Suggestions", "score": null, "status": "Publishing Stage (Optional)", "description": "Optional manual tasks completed during CMS publishing (images, alt-text, slugs, internal links); does not affect content score.", "checks": [] }
   ],
   "priorityImprovements": {
     "high": [

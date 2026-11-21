@@ -30,14 +30,14 @@ const BlogQualityAnalyzer = ({
 }) => {
   // Collapsible category accordions state (default open first 3)
   const [expandedCategories, setExpandedCategories] = useState({
+    content_quality: true,
     eeat: true,
     aeo: true,
     onpage_seo: true,
-    helpful_content: false,
-    structure: false,
-    readability: false,
+    search_intent: false,
     factual_accuracy: false,
-    technical_limitations: false
+    readability_structure: false,
+    publishing_stage: false
   });
 
   // Expanded individual check item details
@@ -802,7 +802,7 @@ const BlogQualityAnalyzer = ({
                         {cat.score}/100
                       </span>
                     )}
-                    {cat.status === 'Requires Website Check' && (
+                    {(cat.status === 'Requires Website Check' || cat.id === 'publishing_stage') && (
                       <span
                         style={{
                           fontSize: '0.7rem',
@@ -813,7 +813,7 @@ const BlogQualityAnalyzer = ({
                           color: '#475569'
                         }}
                       >
-                        Site-Level Scope
+                        Publishing Stage (Optional)
                       </span>
                     )}
                   </div>
