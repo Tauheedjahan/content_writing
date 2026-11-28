@@ -22,10 +22,6 @@ const CreateBlog = () => {
             <Sparkles size={12} />
             <span>Studio Mode</span>
           </span>
-          <span style={{ fontSize: '0.8rem', color: '#786B63' }}>•</span>
-          <span style={{ fontSize: '0.8rem', color: '#786B63' }}>
-            Production-Grade Long-Form Engine
-          </span>
         </div>
 
         <h1
@@ -41,8 +37,7 @@ const CreateBlog = () => {
           Create New Blog
         </h1>
         <p style={{ color: '#483D36', fontSize: '0.95rem', margin: 0, maxWidth: '720px', lineHeight: 1.5 }}>
-          Configure your target SEO keyword, context, and editorial preferences below.
-          The engine will generate a publication-ready article with genuine structure, comparison tables, and FAQs.
+          Build a detailed, search-ready draft tailored to your audience.
         </p>
       </div>
 
